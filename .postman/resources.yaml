@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: d428a056-cc82-478f-8774-6b3bf45b48aa
+
+cloudResources:
+  collections:
+    ../postman/collections/EduPulse AI - retrieval-pre (Story 3): 561f9d80-bf45-484a-bb74-35b881025536
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

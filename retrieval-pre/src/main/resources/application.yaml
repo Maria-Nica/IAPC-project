@@ -1,6 +1,10 @@
 # Story 3: pre-retrieval (safe filters, query normalization, acronym and query expansion).
 server:
   port: 8080
+  tomcat:
+    # Filter expressions use || (OR) and [ ] (IN lists). Tools like Postman and browsers send these
+    # characters unencoded, and Tomcat rejects them by default (RFC 7230) before the request reaches the app.
+    relaxed-query-chars: "|,[,]"
 
 spring:
   application:

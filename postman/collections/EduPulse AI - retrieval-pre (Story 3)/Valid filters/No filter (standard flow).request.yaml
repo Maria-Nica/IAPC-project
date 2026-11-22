@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/compliance/ask"
+method: POST
+headers:
+  Content-Type: text/plain
+body:
+  type: text
+  content: "{{question}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('status is 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 1000

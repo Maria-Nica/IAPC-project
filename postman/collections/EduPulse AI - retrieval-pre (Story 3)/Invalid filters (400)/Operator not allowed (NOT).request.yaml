@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/compliance/ask?filter=NOT (page == 1)"
+method: POST
+headers:
+  Content-Type: text/plain
+queryParams:
+  filter: NOT (page == 1)
+body:
+  type: text
+  content: "{{question}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('status is 400', () => pm.response.to.have.status(400));
+      pm.test('lists the valid operators', () => pm.expect(pm.response.json().validOperators).to.include('eq'));
+    language: text/javascript
+order: 4000
