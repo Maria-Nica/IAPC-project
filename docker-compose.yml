@@ -100,6 +100,32 @@ services:
 
   # ----- RAG epic: one container per story -----
 
+  # Story 1: static ingestion. The only service that creates the Qdrant collection.
+  ingest-static:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODULE: ingest-static
+    image: edupulse/ingest-static:${APP_VERSION:-dev}
+    container_name: edupulse-ingest-static
+    environment:
+      <<: *rag-env
+      APP_INGEST_RESOURCES_DIR: /app/resources
+      APP_INGEST_CHUNK_SIZE: "${CHUNK_SIZE:-800}"
+      APP_INGEST_CHUNK_OVERLAP: "${CHUNK_OVERLAP:-100}"
+      APP_INGEST_ON_STARTUP: "${APP_INGEST_ON_STARTUP:-false}"
+    volumes:
+      # Official documents stay on the host. The container can read them and cannot modify them.
+      - ./resources:/app/resources:ro
+    ports:
+      # Temporary, localhost only: removed once api-gateway (the only public port) exists
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+
   # Story 3: pre-retrieval (filters, normalization, expansion)
   retrieval-pre:
     <<: *service-defaults
@@ -122,6 +148,8 @@ services:
     depends_on:
       qdrant:
         condition: service_healthy
+      ingest-static:
+        condition: service_healthy
 
   # Story 4: post-retrieval (rerank, stitching, citations, evaluation)
   retrieval-post:
@@ -141,6 +169,8 @@ services:
     # No published port: reachable only inside rag-net (later through api-gateway)
     depends_on:
       qdrant:
+        condition: service_healthy
+      ingest-static:
         condition: service_healthy
 
 # ---------- Network and storage ----------

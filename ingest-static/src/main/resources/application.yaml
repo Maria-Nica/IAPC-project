@@ -1,0 +1,69 @@
+# Story 1: static ingestion. This is the only service that creates the Qdrant collection.
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ingest-static
+
+  # Secrets come from environment variables.
+  # When running from the IDE, they are read from the .env file in the repository root.
+  # In Docker, docker-compose passes them as environment variables.
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
+
+  # Java 21 virtual threads for request handling
+  threads:
+    virtual:
+      enabled: true
+
+  ai:
+    openai:
+      api-key: ${LLM_API_KEY:}
+      base-url: ${LLM_BASE_URL:https://api.openai.com/v1}   # the OpenAI SDK used by Spring AI 2.0 needs /v1
+      chat:
+        options:
+          model: ${CHAT_MODEL:gpt-4o-mini}
+      embedding:
+        # Vector size used when this service creates the collection. 1536 matches text-embedding-3-small.
+        dimensions: ${EMBEDDING_DIMENSIONS:1536}
+        options:
+          model: ${EMBEDDING_MODEL:text-embedding-3-small}
+
+    vectorstore:
+      qdrant:
+        host: ${QDRANT_HOST:localhost}
+        port: ${QDRANT_GRPC_PORT:6334}   # gRPC port
+        api-key: ${QDRANT_API_KEY:}
+        use-tls: false
+        collection-name: ${QDRANT_COLLECTION:edupulse_rag}
+        # Only this service creates the collection. The retrieval services expect it to exist.
+        initialize-schema: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  ingest:
+    # Folder mounted read-only in Docker (./resources). Relative paths inside it become doc_id input.
+    resources-dir: ${APP_INGEST_RESOURCES_DIR:../resources}
+    chunk-size: ${APP_INGEST_CHUNK_SIZE:800}
+    chunk-overlap: ${APP_INGEST_CHUNK_OVERLAP:100}
+    # Off by default so a start does not embed the whole corpus. POST /api/ingest runs it on demand.
+    on-startup: ${APP_INGEST_ON_STARTUP:false}
+    version: 1
+
+logging:
+  level:
+    root: info
+    com.edupulse: info
+    org.springframework.ai: info
