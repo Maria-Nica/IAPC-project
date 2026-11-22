@@ -39,7 +39,7 @@ One microservice per story, following the course template:
 
 | Module           | Story                          | Status      |
 |------------------|--------------------------------|-------------|
-| `ingest-static`  | 1 – Static ingestion           | planned     |
+| `ingest-static`  | 1 – Static ingestion           | PDF ingestion |
 | `ingest-dynamic` | 2 – Dynamic ingestion          | planned     |
 | `retrieval-pre`  | 3 – Pre-retrieval pipeline     | in progress |
 | `retrieval-post` | 4 – Post-retrieval & grounding | skeleton    |
@@ -60,16 +60,27 @@ or reachable only inside the Docker network. The shared chunk metadata contract 
    docker compose up --build -d
    docker compose ps
    ```
-4. **Temporary step, until `ingest-static` exists** (it will be the only service that creates the
-   Qdrant collection): create the empty collection once, using the `QDRANT_API_KEY` from your `.env`:
+4. `ingest-static` creates the Qdrant collection `edupulse_rag` when its container starts
+   (`initialize-schema: true`). It is the only service that does this. Ingest the PDFs in
+   `resources/owasp` (localhost only, until the gateway exists):
    ```bash
-   curl -X PUT -H "api-key: <QDRANT_API_KEY>" -H "Content-Type: application/json" http://localhost:6333/collections/edupulse_rag -d '{"vectors":{"size":1536,"distance":"Cosine"}}'
+   curl -X POST http://localhost:8082/api/ingest
    ```
+   One file: `curl -X POST "http://localhost:8082/api/ingest?file=owasp/top10/owasp-top10-2021.pdf"`.
+   Startup stays idle unless `APP_INGEST_ON_STARTUP=true`, so a restart does not re-embed the corpus.
 5. Ask a question (temporary direct port, localhost only, until the gateway exists):
    ```bash
    curl -X POST -H "Content-Type: text/plain" --data "How do I prevent SQL injection?" http://localhost:8081/api/compliance/ask
    ```
    With no documents ingested yet, the expected answer is "I don't know".
+
+## API – ingest-static
+
+`POST /api/ingest` – chunk every PDF under `resources/` and upsert it into Qdrant.
+Optional `file` query parameter: a path relative to that directory.
+
+An unknown file, a non-PDF, an empty PDF, or a path outside the directory returns `400`.
+Re-ingesting the same file writes the same point ids, so Qdrant replaces the chunks instead of duplicating them.
 
 ## API – retrieval-pre
 
@@ -99,3 +110,6 @@ or reachable only inside the Docker network. The shared chunk metadata contract 
 |------------|------|--------------------|
 | 2026-11-16 | Repository setup, README, Docker Compose with Qdrant + PostgreSQL, first RAG service with an `/ask` endpoint and source citations. | Topic chosen: OWASP. Qdrant chosen instead of pgvector (gRPC). |
 | 2026-11-20 | Restructured to the course template: parent POM, Spring Boot 4 / Spring AI 2, `retrieval-pre` and `retrieval-post` modules, shared Dockerfile, compose and `.env` aligned (localhost-only ports). Shared metadata schema. **S3-T1 safe metadata filtering done** (whitelist, 400 with valid fields, AND/OR, 20 tests, Postman collection). | Qdrant upgraded to 1.17 to match the Spring AI 2.0 client. The OpenAI base URL needs the `/v1` suffix in Spring AI 2.0. Spring AI's Qdrant filters don't support booleans, so `is_latest` is stored as a string. Web sources use a logical `doc_id`, so new OWASP editions become versions of one document. |
+| 2026-11-22 | Collected official OWASP Top 10 2021 and 2025, ASVS 5.0.0, the Cheat Sheet Series, and the CWE Top 25 (2025) into `resources/owasp`. | Top 10 and the cheat sheets have no official PDF, so those files render the official Markdown. ASVS is the release PDF. The full CWE PDF is about 50 MB, so the corpus uses the official Top 25 view. Provenance is in `resources/owasp/SOURCES.txt`. |
+| 2026-11-22 | Added the `ingest-static` skeleton on the shared Dockerfile. It is the only service with `initialize-schema: true`, and `./resources` is mounted read-only. | Retrieval services wait for this container so they do not race to create the Qdrant collection. |
+| 2026-11-22 | **S1-T1 PDF ingestion done**: token chunks with overlap, stable `doc_id`, metadata contract (`page_number` renamed to `page`, `is_latest` stored as `"true"`/`"false"`), deterministic point ids, 13 tests. | Spring AI 2.0.0 `TokenTextSplitter` has no overlap setting, so overlap uses the same cl100k tokenizer. |
