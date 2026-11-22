@@ -1,0 +1,36 @@
+Official documents for the EduPulse static knowledge base.
+Collected 2026-11-22. No credentials are stored in this folder.
+
+OWASP Top 10 2021 and 2025
+  Repository: https://github.com/OWASP/Top10
+  Commit: 3a31f35346c3f4e90f350395124382fa53af2afe
+  English Markdown: 2021/docs/en and 2025/docs/en
+  License: CC BY-SA 4.0, The OWASP Foundation
+  These editions have no official PDF (https://github.com/OWASP/Top10/issues/934).
+  resources/owasp/top10/owasp-top10-2021.pdf and owasp-top10-2025.pdf are plain-text
+  renderings of that official Markdown, in repository filename order.
+
+OWASP ASVS 5.0.0
+  Official release PDF, stored unchanged:
+  https://github.com/OWASP/ASVS/releases/download/v5.0.0_release/OWASP_Application_Security_Verification_Standard_5.0.0_en.pdf
+  License: CC BY-SA 4.0, The OWASP Foundation
+  File: resources/owasp/asvs/OWASP_Application_Security_Verification_Standard_5.0.0_en.pdf
+
+OWASP Cheat Sheet Series
+  Repository: https://github.com/OWASP/CheatSheetSeries
+  Commit: c2a1e3e32cec12f27be0a3b1e771ce51288a363e
+  Source directory: cheatsheets/*.md
+  License: CC BY-SA 4.0, The OWASP Foundation
+  The project publishes Markdown, not PDFs. Each file in resources/owasp/cheatsheets
+  is a plain-text rendering of one official cheat sheet.
+
+MITRE CWE Top 25 (2025), view 1435
+  Official booklet: https://cwe.mitre.org/data/slices/1435.html
+  Official XML: https://cwe.mitre.org/data/xml/views/1435.xml.zip
+  List page: https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
+  Terms of Use: https://cwe.mitre.org/about/termsofuse.html
+  The full CWE list PDF (https://cwe.mitre.org/data/published/cwe_latest.pdf) is about 50 MB
+  and is not vendored. resources/owasp/cwe/cwe-top25-2025.pdf renders the official booklet.
+  resources/owasp/cwe/cwe-top25-2025.xml.zip is the official XML download, unchanged.
+
+Refresh: python scripts/collect_official_docs.py
