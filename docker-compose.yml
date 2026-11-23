@@ -140,7 +140,7 @@ services:
     environment:
       <<: *rag-env
       APP_RETRIEVAL_TOP_K: "${RETRIEVAL_TOP_K:-20}"
-      APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.70}"
+      APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
       APP_QUERY_EXPANSION_VARIANTS: "${QUERY_EXPANSION_VARIANTS:-3}"
     ports:
       # Temporary, localhost only: removed once api-gateway (the only public port) exists
@@ -165,7 +165,7 @@ services:
       <<: *rag-env
       APP_RERANK_TOP_K: "${RERANK_TOP_K:-5}"
       APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-2000}"
-      APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.70}"
+      APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
     # No published port: reachable only inside rag-net (later through api-gateway)
     depends_on:
       qdrant:

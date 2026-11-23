@@ -58,7 +58,7 @@ app:
     token-budget: ${APP_STITCH_TOKEN_BUDGET:2000}
   grounding:
     # Below this similarity the answer is "I don't know".
-    similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.70}
+    similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.30}
 
 logging:
   level:

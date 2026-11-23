@@ -57,7 +57,7 @@ management:
 app:
   retrieval:
     top-k: ${APP_RETRIEVAL_TOP_K:20}
-    similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.70}
+    similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.30}
     filter:
       # Whitelist: filter expressions from URL parameters may only use these fields and operators.
       # AND (&&) / OR (||) combinations of allowed comparisons are always accepted.
