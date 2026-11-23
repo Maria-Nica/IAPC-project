@@ -1,5 +1,6 @@
 package com.edupulse.retrievalpre.config;
 
+import com.edupulse.retrievalpre.query.QueryNormalizer;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.rag.generation.augmentation.ContextualQueryAugmenter;
@@ -24,10 +25,13 @@ public class RetrievalAdvisorFactory {
 
     private final VectorStore vectorStore;
     private final RagConfigData ragConfigData;
+    private final QueryNormalizer queryNormalizer;
 
-    public RetrievalAdvisorFactory(VectorStore vectorStore, RagConfigData ragConfigData) {
+    public RetrievalAdvisorFactory(VectorStore vectorStore, RagConfigData ragConfigData,
+                                   QueryNormalizer queryNormalizer) {
         this.vectorStore = vectorStore;
         this.ragConfigData = ragConfigData;
+        this.queryNormalizer = queryNormalizer;
     }
 
     /**
@@ -44,6 +48,8 @@ public class RetrievalAdvisorFactory {
         DocumentRetriever retriever = retrieverBuilder.build();
 
         return RetrievalAugmentationAdvisor.builder()
+                // Pre-retrieval: clean the question (polite prefixes, trailing "?") before the vector search
+                .queryTransformers(queryNormalizer)
                 .documentRetriever(query -> withSourceHeaders(retriever.retrieve(query)))
                 // If no relevant chunk is found, the model must refuse instead of answering from its own knowledge
                 .queryAugmenter(ContextualQueryAugmenter.builder()

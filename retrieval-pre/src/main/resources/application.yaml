@@ -63,6 +63,11 @@ app:
       # AND (&&) / OR (||) combinations of allowed comparisons are always accepted.
       allowed-fields: doc_id,source,version,is_latest,page
       allowed-operators: eq,ne,in,gt,gte,lt,lte
+  query:
+    normalization:
+      strip-polite-prefixes: true   # "Please, can you tell me ..." -> "..."
+      trim-question-mark: true      # "... ?" -> "..."
+      max-length: 2000              # longer queries are not normalized (bounds the regex work)
 
 logging:
   level:
