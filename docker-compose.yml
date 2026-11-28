@@ -19,6 +19,8 @@ name: edupulse
 
 x-base-env: &base-env
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+  # Where the services register (eureka-server itself does not register, see its application.yaml)
+  EUREKA_URL: "http://eureka-server:8761/eureka/"
 
 # Env shared by every service that talks to Qdrant and the LLM/embedding API.
 # Only ingest-static creates the Qdrant collection, so the services never race to create it.
@@ -142,6 +144,8 @@ services:
       # Temporary, localhost only: removed once api-gateway (the only public port) exists
       - "127.0.0.1:8082:8080"
     depends_on:
+      eureka-server:
+        condition: service_healthy
       qdrant:
         condition: service_healthy
 
@@ -165,6 +169,8 @@ services:
       # Temporary, localhost only: removed once api-gateway (the only public port) exists
       - "127.0.0.1:8081:8080"
     depends_on:
+      eureka-server:
+        condition: service_healthy
       qdrant:
         condition: service_healthy
       ingest-static:
@@ -187,6 +193,8 @@ services:
       APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
     # No published port: reachable only inside rag-net (later through api-gateway)
     depends_on:
+      eureka-server:
+        condition: service_healthy
       qdrant:
         condition: service_healthy
       ingest-static:

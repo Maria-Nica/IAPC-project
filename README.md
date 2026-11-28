@@ -43,11 +43,12 @@ One microservice per story, following the course template:
 | `ingest-dynamic` | 2 – Dynamic ingestion          | planned     |
 | `retrieval-pre`  | 3 – Pre-retrieval pipeline     | Tasks 1, 2 done |
 | `retrieval-post` | 4 – Post-retrieval & grounding | skeleton    |
-| `eureka-server`  | Infrastructure (discovery)     | planned     |
+| `eureka-server`  | Infrastructure (discovery)     | running, all services registered |
 | `api-gateway`    | Infrastructure (port 8080)     | planned     |
 
-Only the gateway will be public. Qdrant, PostgreSQL and the services are bound to localhost
-or reachable only inside the Docker network. The shared chunk metadata contract is in
+Only the gateway will be public. Qdrant, PostgreSQL, the Eureka dashboard and the services are
+bound to localhost or reachable only inside the Docker network. Eureka starts first; every service
+waits for it to be healthy and then registers by name, so the gateway can route to it. The shared chunk metadata contract is in
 [docs/metadata-schema.md](docs/metadata-schema.md).
 
 ## Getting started
@@ -60,6 +61,7 @@ or reachable only inside the Docker network. The shared chunk metadata contract 
    docker compose up --build -d
    docker compose ps
    ```
+   The Eureka dashboard at http://localhost:8761 lists the registered services.
 4. `ingest-static` creates the Qdrant collection `edupulse_rag` when its container starts
    (`initialize-schema: true`). It is the only service that does this. Ingest the PDFs in
    `resources/owasp` (localhost only, until the gateway exists):
@@ -120,3 +122,4 @@ Re-ingesting the same file writes the same point ids, so Qdrant replaces the chu
 | 2026-11-28 | **S3-T2 query normalization done**: 18-case table, idempotence check, ReDoS test (adversarial inputs under 500 ms), original query in the logs, edge cases. 51 new tests (71 in `retrieval-pre`). | Queries above 2000 characters are not normalized, which bounds the regex work per request. |
 | 2026-11-28 | Threshold check on the running stack: **10 out-of-scope questions, all refused** with "I don't know" (highest score 0.18); OWASP questions answered with citations (top scores 0.53–0.62). All 84 automated tests and the 11 Postman requests pass. | Supports the 0.30 threshold: it sits between the highest unrelated score (0.18) and the lowest relevant score (0.42). |
 | 2026-11-28 | Citation headers now include the document version: `[source:..., version:..., page:...]`, with 2 tests. With this, **S4-T3 citations and grounding** (not required for teams of two) is covered: headers, context-only prompt, "I don't know" below the threshold, threshold justified with data. | Missing metadata is shown as `unknown` instead of failing the request. |
+| 2026-11-28 | Added the **Eureka service registry** (`eureka-server`, dashboard on localhost:8761 only). `ingest-static`, `retrieval-pre` and `retrieval-post` register in it and start only after it is healthy. 87 automated tests pass. | Next: `api-gateway` on port 8080, after which the temporary ports 8081 and 8082 are removed. |

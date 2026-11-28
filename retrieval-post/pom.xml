@@ -27,6 +27,12 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!-- Registers this service in Eureka, so the API gateway can route to it by name -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+        </dependency>
+
         <!-- OpenAI chat + embedding models -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
