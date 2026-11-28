@@ -20,6 +20,7 @@ public class RetrievalAdvisorFactory {
 
     // Metadata keys written by the ingestion pipeline
     public static final String SOURCE = "source";
+    public static final String VERSION = "version";
     public static final String PAGE = "page";
     private static final String UNKNOWN = "unknown";
 
@@ -58,15 +59,23 @@ public class RetrievalAdvisorFactory {
                 .build();
     }
 
-    // The model only sees the chunk text, so the citation header is prepended to it
-    private List<Document> withSourceHeaders(List<Document> documents) {
+    private static List<Document> withSourceHeaders(List<Document> documents) {
         return documents.stream()
-                .map(document -> document.mutate()
-                        .text("[source:%s, page:%s]%n%s".formatted(
-                                document.getMetadata().getOrDefault(SOURCE, UNKNOWN),
-                                document.getMetadata().getOrDefault(PAGE, UNKNOWN),
-                                document.getText()))
-                        .build())
+                .map(RetrievalAdvisorFactory::withCitationHeader)
                 .toList();
+    }
+
+    /**
+     * The model only sees the chunk text, so the citation header (source, version, page) is prepended to it.
+     * Missing metadata is shown as "unknown" instead of failing the request.
+     */
+    static Document withCitationHeader(Document document) {
+        return document.mutate()
+                .text("[source:%s, version:%s, page:%s]%n%s".formatted(
+                        document.getMetadata().getOrDefault(SOURCE, UNKNOWN),
+                        document.getMetadata().getOrDefault(VERSION, UNKNOWN),
+                        document.getMetadata().getOrDefault(PAGE, UNKNOWN),
+                        document.getText()))
+                .build();
     }
 }
