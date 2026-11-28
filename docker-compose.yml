@@ -98,6 +98,25 @@ services:
       timeout: 5s
       retries: 10
 
+  # Service registry: the services register here and the gateway finds them by name
+  eureka-server:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODULE: eureka-server
+    image: edupulse/eureka-server:${APP_VERSION:-dev}
+    container_name: edupulse-eureka-server
+    environment:
+      <<: *base-env
+    ports:
+      # Dashboard on localhost only (http://localhost:8761)
+      - "127.0.0.1:8761:8761"
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health | grep -q UP"]
+
   # ----- RAG epic: one container per story -----
 
   # Story 1: static ingestion. The only service that creates the Qdrant collection.
