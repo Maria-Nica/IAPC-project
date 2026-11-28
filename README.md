@@ -41,7 +41,7 @@ One microservice per story, following the course template:
 |------------------|--------------------------------|-------------|
 | `ingest-static`  | 1 – Static ingestion           | PDF ingestion |
 | `ingest-dynamic` | 2 – Dynamic ingestion          | planned     |
-| `retrieval-pre`  | 3 – Pre-retrieval pipeline     | in progress |
+| `retrieval-pre`  | 3 – Pre-retrieval pipeline     | Tasks 1, 2 done |
 | `retrieval-post` | 4 – Post-retrieval & grounding | skeleton    |
 | `eureka-server`  | Infrastructure (discovery)     | planned     |
 | `api-gateway`    | Infrastructure (port 8080)     | planned     |
@@ -90,6 +90,8 @@ Re-ingesting the same file writes the same point ids, so Qdrant replaces the chu
 - Operators: `==`, `!=`, `in`, `>`, `>=`, `<`, `<=`, combined with `&&` and `||`
 - Example: `?filter=source == 'owasp-top10-2021.pdf' && page > 3`
 - An invalid filter returns `400` with the reason and the list of valid fields.
+- Before the search, the question is normalized: polite prefixes ("please", "can you tell me", ...)
+  and trailing question marks are removed. The original and the normalized question are logged.
 
 ## Testing
 
@@ -113,3 +115,6 @@ Re-ingesting the same file writes the same point ids, so Qdrant replaces the chu
 | 2026-11-22 | Collected official OWASP Top 10 2021 and 2025, ASVS 5.0.0, the Cheat Sheet Series, and the CWE Top 25 (2025) into `resources/owasp`. | Top 10 and the cheat sheets have no official PDF, so those files render the official Markdown. ASVS is the release PDF. The full CWE PDF is about 50 MB, so the corpus uses the official Top 25 view. Provenance is in `resources/owasp/SOURCES.txt`. |
 | 2026-11-22 | Added the `ingest-static` skeleton on the shared Dockerfile. It is the only service with `initialize-schema: true`, and `./resources` is mounted read-only. | Retrieval services wait for this container so they do not race to create the Qdrant collection. |
 | 2026-11-22 | **S1-T1 PDF ingestion done**: token chunks with overlap, stable `doc_id`, metadata contract (`page_number` renamed to `page`, `is_latest` stored as `"true"`/`"false"`), deterministic point ids, 13 tests. | Spring AI 2.0.0 `TokenTextSplitter` has no overlap setting, so overlap uses the same cl100k tokenizer. |
+| 2026-11-22 | Filter fix found with the Postman collection: `\|\|` and `[ ]` in filters now work. | Tomcat rejected these unencoded characters (RFC 7230) before the request reached the app; fixed with `server.tomcat.relaxed-query-chars`. |
+| 2026-11-23 | End-to-end test on real data: ingestion → question → answer with citations. Similarity threshold set to 0.30. Query normalization added to `retrieval-pre`. | The template's 0.70 rejected every relevant question. Measured with `text-embedding-3-small`: OWASP questions score 0.42–0.62, unrelated questions 0.07–0.14. |
+| 2026-11-28 | **S3-T2 query normalization done**: 18-case table, idempotence check, ReDoS test (adversarial inputs under 500 ms), original query in the logs, edge cases. 51 new tests (71 in `retrieval-pre`). | Queries above 2000 characters are not normalized, which bounds the regex work per request. |
