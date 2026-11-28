@@ -119,6 +119,24 @@ services:
       <<: *healthcheck
       test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health | grep -q UP"]
 
+  # The only public entry point. Routes come from Eureka: /ingest-static/**, /retrieval-pre/**, ...
+  api-gateway:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MODULE: api-gateway
+    image: edupulse/api-gateway:${APP_VERSION:-dev}
+    container_name: edupulse-api-gateway
+    environment:
+      <<: *base-env
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
   # ----- RAG epic: one container per story -----
 
   # Story 1: static ingestion. The only service that creates the Qdrant collection.
