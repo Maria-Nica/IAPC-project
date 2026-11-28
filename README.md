@@ -44,11 +44,12 @@ One microservice per story, following the course template:
 | `retrieval-pre`  | 3 – Pre-retrieval pipeline     | Tasks 1, 2 done |
 | `retrieval-post` | 4 – Post-retrieval & grounding | skeleton    |
 | `eureka-server`  | Infrastructure (discovery)     | running, all services registered |
-| `api-gateway`    | Infrastructure (port 8080)     | planned     |
+| `api-gateway`    | Infrastructure (port 8080)     | running, the only public entry point |
 
-Only the gateway will be public. Qdrant, PostgreSQL, the Eureka dashboard and the services are
-bound to localhost or reachable only inside the Docker network. Eureka starts first; every service
-waits for it to be healthy and then registers by name, so the gateway can route to it. The shared chunk metadata contract is in
+Only the gateway (port 8080) is public. The services have no published port and are reached through
+the gateway as `http://localhost:8080/<service-name>/...` (routes come from Eureka). Qdrant, PostgreSQL
+and the Eureka dashboard are bound to localhost only. Eureka starts first; every service waits for it
+to be healthy and then registers by name. The shared chunk metadata contract is in
 [docs/metadata-schema.md](docs/metadata-schema.md).
 
 ## Getting started
@@ -64,21 +65,22 @@ waits for it to be healthy and then registers by name, so the gateway can route 
    The Eureka dashboard at http://localhost:8761 lists the registered services.
 4. `ingest-static` creates the Qdrant collection `edupulse_rag` when its container starts
    (`initialize-schema: true`). It is the only service that does this. Ingest the PDFs in
-   `resources/owasp` (localhost only, until the gateway exists):
+   `resources/owasp` through the gateway:
    ```bash
-   curl -X POST http://localhost:8082/api/ingest
+   curl -X POST http://localhost:8080/ingest-static/api/ingest
    ```
-   One file: `curl -X POST "http://localhost:8082/api/ingest?file=owasp/top10/owasp-top10-2021.pdf"`.
+   One file: `curl -X POST "http://localhost:8080/ingest-static/api/ingest?file=owasp/top10/owasp-top10-2021.pdf"`.
    Startup stays idle unless `APP_INGEST_ON_STARTUP=true`, so a restart does not re-embed the corpus.
-5. Ask a question (temporary direct port, localhost only, until the gateway exists):
+5. Ask a question through the gateway:
    ```bash
-   curl -X POST -H "Content-Type: text/plain" --data "How do I prevent SQL injection?" http://localhost:8081/api/compliance/ask
+   curl -X POST -H "Content-Type: text/plain" --data "How do I prevent SQL injection?" http://localhost:8080/retrieval-pre/api/compliance/ask
    ```
    With no documents ingested yet, the expected answer is "I don't know".
+   On Windows PowerShell, use `curl.exe` instead of `curl`.
 
 ## API – ingest-static
 
-`POST /api/ingest` – chunk every PDF under `resources/` and upsert it into Qdrant.
+`POST /ingest-static/api/ingest` (through the gateway) – chunk every PDF under `resources/` and upsert it into Qdrant.
 Optional `file` query parameter: a path relative to that directory.
 
 An unknown file, a non-PDF, an empty PDF, or a path outside the directory returns `400`.
@@ -86,11 +88,14 @@ Re-ingesting the same file writes the same point ids, so Qdrant replaces the chu
 
 ## API – retrieval-pre
 
-`POST /api/compliance/ask` – body: the question (plain text); optional `filter` URL parameter.
+`POST /retrieval-pre/api/compliance/ask` (through the gateway) – body: the question (plain text);
+optional `filter` URL parameter.
 
 - Allowed fields: `doc_id`, `source`, `version`, `is_latest`, `page`
-- Operators: `==`, `!=`, `in`, `>`, `>=`, `<`, `<=`, combined with `&&` and `||`
-- Example: `?filter=source == 'owasp-top10-2021.pdf' && page > 3`
+- Operators: `==`, `!=`, `in`, `>`, `>=`, `<`, `<=`, combined with `AND` / `OR` (or `&&` / `||`)
+- Example: `?filter=source == 'owasp-top10-2021.pdf' AND page > 3`
+- Prefer the words `AND` / `OR`: the gateway's web server rejects an unencoded `|`, so `||` only works
+  when it is URL-encoded (`%7C%7C`).
 - An invalid filter returns `400` with the reason and the list of valid fields.
 - Before the search, the question is normalized: polite prefixes ("please", "can you tell me", ...)
   and trailing question marks are removed. The original and the normalized question are logged.
@@ -98,7 +103,7 @@ Re-ingesting the same file writes the same point ids, so Qdrant replaces the chu
 ## Testing
 
 - Unit and HTTP tests: `./mvnw test`
-- Postman collection: [postman/retrieval-pre.postman_collection.json](postman/retrieval-pre.postman_collection.json)
+- Postman collection (runs through the gateway): [postman/retrieval-pre.postman_collection.json](postman/retrieval-pre.postman_collection.json)
 
 
 ## Team
@@ -123,3 +128,22 @@ Re-ingesting the same file writes the same point ids, so Qdrant replaces the chu
 | 2026-11-28 | Threshold check on the running stack: **10 out-of-scope questions, all refused** with "I don't know" (highest score 0.18); OWASP questions answered with citations (top scores 0.53–0.62). All 84 automated tests and the 11 Postman requests pass. | Supports the 0.30 threshold: it sits between the highest unrelated score (0.18) and the lowest relevant score (0.42). |
 | 2026-11-28 | Citation headers now include the document version: `[source:..., version:..., page:...]`, with 2 tests. With this, **S4-T3 citations and grounding** (not required for teams of two) is covered: headers, context-only prompt, "I don't know" below the threshold, threshold justified with data. | Missing metadata is shown as `unknown` instead of failing the request. |
 | 2026-11-28 | Added the **Eureka service registry** (`eureka-server`, dashboard on localhost:8761 only). `ingest-static`, `retrieval-pre` and `retrieval-post` register in it and start only after it is healthy. 87 automated tests pass. | Next: `api-gateway` on port 8080, after which the temporary ports 8081 and 8082 are removed. |
+| 2026-11-28 | Added the **API gateway** (`api-gateway`, Spring Cloud Gateway with Eureka routing). It is now the only public port (8080); the temporary service ports 8081 and 8082 were removed. The Postman collection runs through the gateway (11/11). 91 automated tests pass. | Postman sends filters partly encoded, and the gateway encoded them a second time. A gateway filter now re-encodes the query consistently. An unencoded `\|` is rejected by the gateway's web server, so filters use the words `AND` / `OR`. |
+
+## What is left (Epic 1, deadline December 7)
+
+| Owner | Task | Due | Notes |
+|-------|------|-----|-------|
+| Marco | S1-T1 follow-ups | – | Document the manual check of 20 random chunks; add a multi-column PDF to the sample set; `resources/owasp/SOURCES.txt` still mentions a removed script and XML archive. |
+| Marco | **S1-T2 Update process** | Nov 27 (late) | Checksum comparison, unchanged files skipped, atomic replacement, previous version intact on failure, chunk-count test. `version` is still fixed to 1. |
+| Marco | **S2-T1 Internet ingestion** | Dec 1 | New `ingest-dynamic` module: web page, remote PDF, third-party repo docs, boilerplate removed, `source_url` and `fetched_at` stored, one failed source does not stop the batch. |
+| Marco | **S2-T2 Versioning** | Dec 5 | Old versions kept with `is_latest = "false"`, explicit version parameter, test with two versions. Web sources use a logical `doc_id` (see the metadata schema). |
+| Maria | **S4-T1 Reranker** | Dec 3 | Top 20 → top 5 with a cross-encoder, measured MRR / recall@k improvement on a small question set, pinned model, original order on failure. |
+| Maria | **S4-T2 Neighbor stitching** | Dec 5 | Merge neighbours by `doc_id` + `version` + `chunk_index`, remove the overlap text, 2000-token budget, tests for first, last and single-chunk documents. |
+| Maria | `retrieval-pre` ↔ `retrieval-post` | Dec 3 | Decide how the two services work together (proposal: `retrieval-pre` sends the retrieved chunks to `retrieval-post` through Eureka). |
+| Maria | Default to the latest version | after S2-T2 | `retrieval-pre` adds `is_latest == "true"` when no version is requested. |
+| Both | Final integration and delivery | Dec 6–7 | Full ingestion of the corpus, end-to-end test through the gateway, README review, release tag `v1.0.0`, demo rehearsal. |
+
+**Open questions for the product owner:** agreement on the 0.30 similarity threshold; whether the
+OWASP documents may stay in the repository; whether rendered PDFs of the official Markdown count as
+credible sources; how peer review should be shown while everyone works on `main`.

@@ -37,3 +37,8 @@ logs/
 # === Operating system ===
 .DS_Store
 Thumbs.db
+
+# === Postman app local workspace files (the shared collection is postman/retrieval-pre.postman_collection.json) ===
+.postman/
+postman/collections/
+postman/globals/

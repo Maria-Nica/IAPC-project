@@ -1,6 +1,6 @@
 # EduPulse AI - RAG platform: Spring Boot + Spring AI microservices (one container per story)
 # Infrastructure: Qdrant (vector store, gRPC), PostgreSQL (relational data)
-# Later: Eureka (discovery) and Spring Cloud Gateway (the only public entry point)
+# Eureka (discovery) and Spring Cloud Gateway (the only public entry point, port 8080)
 #
 # Usage:
 #   cp .env.example .env     # then edit the values
@@ -158,9 +158,7 @@ services:
     volumes:
       # Official documents stay on the host. The container can read them and cannot modify them.
       - ./resources:/app/resources:ro
-    ports:
-      # Temporary, localhost only: removed once api-gateway (the only public port) exists
-      - "127.0.0.1:8082:8080"
+    # No published port: reachable only through api-gateway (http://localhost:8080/ingest-static/...)
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -183,9 +181,7 @@ services:
       APP_RETRIEVAL_TOP_K: "${RETRIEVAL_TOP_K:-20}"
       APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
       APP_QUERY_EXPANSION_VARIANTS: "${QUERY_EXPANSION_VARIANTS:-3}"
-    ports:
-      # Temporary, localhost only: removed once api-gateway (the only public port) exists
-      - "127.0.0.1:8081:8080"
+    # No published port: reachable only through api-gateway (http://localhost:8080/retrieval-pre/...)
     depends_on:
       eureka-server:
         condition: service_healthy
@@ -209,7 +205,7 @@ services:
       APP_RERANK_TOP_K: "${RERANK_TOP_K:-5}"
       APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-2000}"
       APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
-    # No published port: reachable only inside rag-net (later through api-gateway)
+    # No published port: reachable only through api-gateway (http://localhost:8080/retrieval-post/...)
     depends_on:
       eureka-server:
         condition: service_healthy

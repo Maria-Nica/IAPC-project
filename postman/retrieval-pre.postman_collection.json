@@ -1,11 +1,11 @@
 {
   "info": {
     "name": "EduPulse AI - retrieval-pre (Story 3)",
-    "description": "Story 3, Task 1: safe metadata filtering.\n\nRun the stack with `docker compose up --build -d`, then run the whole collection.\n`baseUrl` points directly to retrieval-pre (temporary port 8081); once api-gateway exists, change it to http://localhost:8080/retrieval-pre.\n\nValid filter fields: doc_id, source, version, is_latest, page. Operators: ==, !=, in, >, >=, <, <=, combined with AND (or &&) and OR (or ||). Use the words AND / OR when going through the gateway: its web server rejects an unencoded |.",
+    "description": "Story 3, Task 1: safe metadata filtering.\n\nRun the stack with `docker compose up --build -d`, then run the whole collection.\n`baseUrl` goes through the API gateway (http://localhost:8080/retrieval-pre), the only public entry point.\n\nValid filter fields: doc_id, source, version, is_latest, page. Operators: ==, !=, in, >, >=, <, <=, combined with AND (or &&) and OR (or ||). Use the words AND / OR when going through the gateway: its web server rejects an unencoded |.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8081" },
+    { "key": "baseUrl", "value": "http://localhost:8080/retrieval-pre" },
     { "key": "question", "value": "How do I prevent SQL injection?" }
   ],
   "item": [
