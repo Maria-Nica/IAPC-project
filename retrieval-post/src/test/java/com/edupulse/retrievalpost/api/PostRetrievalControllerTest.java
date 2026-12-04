@@ -1,6 +1,7 @@
 package com.edupulse.retrievalpost.api;
 
 import com.edupulse.retrievalpost.pipeline.PostRetrievalPipeline;
+import com.edupulse.retrievalpost.rerank.CrossEncoderReranker;
 import com.edupulse.retrievalpost.stitch.NeighborStitcher;
 import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;
 
@@ -24,7 +25,10 @@ class PostRetrievalControllerTest {
         // No neighbors are found, so the chunks come back as they are
         NeighborStitcher stitcher = new NeighborStitcher((docId, version, from, to, query) -> List.of(),
                 new JTokkitTokenCountEstimator(), 1, 6000);
-        mockMvc = MockMvcBuilders.standaloneSetup(new PostRetrievalController(new PostRetrievalPipeline(stitcher))).build();
+        // Reranker disabled: the chunks keep their order
+        CrossEncoderReranker reranker = new CrossEncoderReranker((query, texts) -> List.of(), false, 20, 5, "test");
+        mockMvc = MockMvcBuilders.standaloneSetup(
+                new PostRetrievalController(new PostRetrievalPipeline(reranker, stitcher))).build();
     }
 
     @Test

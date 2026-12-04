@@ -203,6 +203,7 @@ services:
     environment:
       <<: *rag-env
       APP_RERANK_TOP_K: "${RERANK_TOP_K:-5}"
+      APP_RERANK_URL: "http://reranker:80"
       APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-6000}"
       APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
     # No published port: reachable only through api-gateway (http://localhost:8080/retrieval-post/...)
@@ -214,6 +215,24 @@ services:
       ingest-static:
         condition: service_healthy
 
+  # Story 4, Task 1: cross-encoder reranker (Hugging Face Text Embeddings Inference, CPU).
+  # Model and revision are pinned; the model is downloaded once into the reranker-models volume.
+  # No published port: only retrieval-post calls it. If it is down, retrieval-post keeps the original order.
+  reranker:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
+    container_name: edupulse-reranker
+    restart: unless-stopped
+    networks: [rag-net]
+    command: ["--model-id", "BAAI/bge-reranker-base", "--revision", "2cfc18c9415c912f9d8155881c133215df768a70"]
+    volumes:
+      - reranker-models:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:80/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
 # ---------- Network and storage ----------
 
 networks:
@@ -223,3 +242,4 @@ networks:
 volumes:
   qdrant-data:
   postgres-data:
+  reranker-models:
