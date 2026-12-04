@@ -202,6 +202,7 @@ services:
     container_name: edupulse-retrieval-post
     environment:
       <<: *rag-env
+      APP_RERANK_TOP_N: "${RERANK_TOP_N:-10}"
       APP_RERANK_TOP_K: "${RERANK_TOP_K:-5}"
       APP_RERANK_URL: "http://reranker:80"
       APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-6000}"

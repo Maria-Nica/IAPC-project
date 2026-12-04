@@ -12,6 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Story 4, Task 2: neighbor stitching.
@@ -53,13 +57,17 @@ public class NeighborStitcher {
         Set<String> used = new HashSet<>();
         int usedTokens = 0;
 
-        for (Chunk hit : hits) {
+        // The neighbor lookups are independent, so they run in parallel; the passages are then built in ranking order
+        Map<Integer, List<Chunk>> neighborsByHit = fetchNeighbors(query, hits);
+
+        for (int i = 0; i < hits.size(); i++) {
+            Chunk hit = hits.get(i);
             Position position = Position.of(hit);
             if (position != null && used.contains(position.key(position.index()))) {
                 continue; // already part of an earlier passage
             }
 
-            Chunk passage = position == null ? hit : stitchAround(query, hit, position, used);
+            Chunk passage = position == null ? hit : stitchAround(hit, position, neighborsByHit.get(i), used);
             int passageTokens = tokens.estimate(passage.text());
             if (usedTokens + passageTokens > tokenBudget && passage != hit) {
                 passage = hit; // the stitched passage does not fit: try the chunk alone
@@ -78,15 +86,38 @@ public class NeighborStitcher {
         return passages;
     }
 
-    private Chunk stitchAround(String query, Chunk hit, Position position, Set<String> used) {
-        List<Chunk> neighbors;
-        try {
-            neighbors = repository.findRange(position.docId(), position.version(),
-                    Math.max(0, position.index() - radius), position.index() + radius, query);
-        } catch (RuntimeException e) {
-            log.warn("Stitching: neighbor lookup failed for doc_id={} ({}); using the chunk alone",
-                    position.docId(), e.getClass().getSimpleName());
-            return hit;
+    /**
+     * Looks up the neighbors of every hit in parallel (one virtual thread per lookup).
+     * A failed lookup is logged and has no entry, so that hit is used alone.
+     */
+    private Map<Integer, List<Chunk>> fetchNeighbors(String query, List<Chunk> hits) {
+        Map<Integer, Future<List<Chunk>>> lookups = new LinkedHashMap<>();
+        Map<Integer, List<Chunk>> neighbors = new LinkedHashMap<>();
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < hits.size(); i++) {
+                Position position = Position.of(hits.get(i));
+                if (position != null) {
+                    lookups.put(i, executor.submit(() -> repository.findRange(position.docId(), position.version(),
+                            Math.max(0, position.index() - radius), position.index() + radius, query)));
+                }
+            }
+            for (Map.Entry<Integer, Future<List<Chunk>>> lookup : lookups.entrySet()) {
+                try {
+                    neighbors.put(lookup.getKey(), lookup.getValue().get());
+                } catch (ExecutionException e) {
+                    log.warn("Stitching: neighbor lookup failed for chunk {} ({}); using the chunk alone",
+                            hits.get(lookup.getKey()).id(), e.getCause().getClass().getSimpleName());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        return neighbors;
+    }
+
+    private Chunk stitchAround(Chunk hit, Position position, List<Chunk> neighbors, Set<String> used) {
+        if (neighbors == null) {
+            return hit; // the lookup failed
         }
 
         // Keep only chunks of the same document version, ordered by chunk_index, without the ones already used

@@ -65,7 +65,7 @@ app:
     enabled: ${APP_RERANK_ENABLED:true}
     # Cross-encoder served by Hugging Face Text Embeddings Inference (the "reranker" container)
     url: ${APP_RERANK_URL:http://localhost:8090}
-    top-n: ${APP_RERANK_TOP_N:20}   # chunks retrieved before reranking
+    top-n: ${APP_RERANK_TOP_N:10}   # first chunks of the vector search that are reranked (see docs/reranker-evaluation.md)
     top-k: ${APP_RERANK_TOP_K:5}    # chunks kept after reranking
     timeout-seconds: 20             # after this, the original order is kept
     # Pinned model: must match the reranker container in docker-compose.yml

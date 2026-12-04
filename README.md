@@ -53,7 +53,7 @@ How a question is answered:
 
 ```
 question → retrieval-pre: normalize (S3-T2) → validate filter (S3-T1) → Qdrant top 20 (threshold 0.30)
-         → retrieval-post (through Eureka): rerank 20 → 5 (S4-T1) → neighbor stitching (S4-T2)
+         → retrieval-post (through Eureka): rerank the first 10 → 5 (S4-T1) → neighbor stitching (S4-T2)
          → citation headers [source, version, page] → gpt-4o-mini answers only from this context
 ```
 
@@ -124,8 +124,9 @@ optional `filter` URL parameter.
 
 - `POST /api/postprocess` – called by `retrieval-pre` with the question and the retrieved chunks; returns the
   chunks to use and the steps applied (`rerank` or `rerank-skipped`, then `stitch`).
-  - **Reranking (S4-T1):** the top 20 chunks are scored by the cross-encoder and the best 5 are kept.
-    Added latency on CPU: about 8–10 s for 20 chunks.
+  - **Reranking (S4-T1):** the first 10 retrieved chunks (`RERANK_TOP_N`) are scored by the cross-encoder and
+    the best 5 are kept. Added latency on CPU: about 4–5 s. 10 was chosen over 20 after measuring both
+    (better MRR, half the time).
   - **Neighbor stitching (S4-T2):** each kept chunk is joined with the chunks before and after it in the same
     document version (`doc_id` + `version` + `chunk_index`), the overlap text is removed, and all passages stay
     within a 6000-token budget.
@@ -168,6 +169,7 @@ optional `filter` URL parameter.
 | 2026-12-04 | `retrieval-pre` now sends the retrieved chunks to `retrieval-post` through Eureka (one service per story). If `retrieval-post` does not answer, the original order is kept. | Tested live by stopping `retrieval-post`: questions are still answered. |
 | 2026-12-04 | **S4-T2 neighbor stitching done**: neighbors by `doc_id` + `version` + `chunk_index`, overlap text removed, token budget, never crosses documents or versions, 10 tests (first, last and single-chunk documents included). On real data chunk 10 becomes passage 9–11. | The token budget is 6000 instead of the template's 2000: chunks are about 800 tokens, so 2000 would leave room for only two chunks. |
 | 2026-12-04 | **S4-T1 reranker done**: cross-encoder `BAAI/bge-reranker-base` (pinned revision, TEI `cpu-1.7` container), top 20 → top 5, original order when the reranker fails, 6 tests. Full corpus ingested (144 documents, 2453 chunks). Golden set of 28 questions: **recall@5 0.964 → 1.000**, MRR@5 0.823 → 0.794, added latency about 9.5 s on CPU. 117 automated tests pass. | The reranker reads at most 512 tokens while chunks are about 800, which likely explains the lower MRR. Details and options in [docs/reranker-evaluation.md](docs/reranker-evaluation.md). |
+| 2026-12-04 | **Faster answers: 17–31 s → 9–11 s.** The reranker now scores the first 10 chunks instead of 20, and the neighbor lookups for stitching run in parallel. Re-measured on the golden set with 10: recall@5 0.964 → 1.000 and **MRR@5 0.823 → 0.890** (with 20 it was 0.794), reranking about 5 s instead of 9.5 s. 118 automated tests pass. | With 20 candidates, chunks ranked 11–20 sometimes outscored the right one. The template value 20 stays available through `RERANK_TOP_N`. |
 
 ## What is left (Epic 1, deadline December 7)
 
@@ -183,7 +185,7 @@ optional `filter` URL parameter.
 Done since the list was written: S4-T1 reranker, S4-T2 neighbor stitching, the `retrieval-pre` ↔
 `retrieval-post` connection and the full corpus ingestion.
 
-**Open questions for the product owner:** agreement on the 0.30 similarity threshold and the 6000-token
-stitching budget; whether to use smaller chunks or a longer-input reranker to improve MRR (see the reranker
-evaluation); whether the OWASP documents may stay in the repository; whether rendered PDFs of the official
+**Open questions for the product owner:** agreement on the 0.30 similarity threshold, the 6000-token
+stitching budget and reranking the first 10 chunks instead of 20; whether to use smaller chunks or a
+longer-input reranker (see the reranker evaluation); whether the OWASP documents may stay in the repository; whether rendered PDFs of the official
 Markdown count as credible sources; how peer review should be shown while everyone works on `main`.

@@ -124,6 +124,28 @@ class NeighborStitcherTest {
     }
 
     @Test
+    void neighborLookupsRunInParallel() {
+        // each lookup takes 300 ms: one after another, 5 lookups would take 1.5 s
+        NeighborStitcher slow = new NeighborStitcher((docId, version, from, to, query) -> {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return List.of();
+        }, TOKENS, 1, 6000);
+        List<Chunk> hits = List.of(chunk("d1", 1, 3, "one"), chunk("d2", 1, 3, "two"), chunk("d3", 1, 3, "three"),
+                chunk("d4", 1, 3, "four"), chunk("d5", 1, 3, "five"));
+
+        long start = System.nanoTime();
+        List<Chunk> result = slow.stitch("q", hits);
+        long millis = (System.nanoTime() - start) / 1_000_000;
+
+        assertThat(result).hasSize(5);
+        assertThat(millis).isLessThan(1000);
+    }
+
+    @Test
     void overlapIsDetectedOnlyWhenItIsLongEnough() {
         assertThat(NeighborStitcher.join("alpha beta gamma delta", "gamma delta epsilon"))
                 .isEqualTo("alpha beta gamma delta\ngamma delta epsilon"); // 11 chars: treated as coincidence
