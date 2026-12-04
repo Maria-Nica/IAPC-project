@@ -1,6 +1,10 @@
 package com.edupulse.retrievalpost.api;
 
 import com.edupulse.retrievalpost.pipeline.PostRetrievalPipeline;
+import com.edupulse.retrievalpost.stitch.NeighborStitcher;
+import org.springframework.ai.tokenizer.JTokkitTokenCountEstimator;
+
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -17,7 +21,10 @@ class PostRetrievalControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new PostRetrievalController(new PostRetrievalPipeline())).build();
+        // No neighbors are found, so the chunks come back as they are
+        NeighborStitcher stitcher = new NeighborStitcher((docId, version, from, to, query) -> List.of(),
+                new JTokkitTokenCountEstimator(), 1, 6000);
+        mockMvc = MockMvcBuilders.standaloneSetup(new PostRetrievalController(new PostRetrievalPipeline(stitcher))).build();
     }
 
     @Test

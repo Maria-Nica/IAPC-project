@@ -203,7 +203,7 @@ services:
     environment:
       <<: *rag-env
       APP_RERANK_TOP_K: "${RERANK_TOP_K:-5}"
-      APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-2000}"
+      APP_STITCH_TOKEN_BUDGET: "${STITCH_TOKEN_BUDGET:-6000}"
       APP_RETRIEVAL_SIMILARITY_THRESHOLD: "${SIMILARITY_THRESHOLD:-0.30}"
     # No published port: reachable only through api-gateway (http://localhost:8080/retrieval-post/...)
     depends_on:

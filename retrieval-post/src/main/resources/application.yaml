@@ -65,7 +65,10 @@ app:
     top-n: ${APP_RERANK_TOP_N:20}   # chunks retrieved before reranking
     top-k: ${APP_RERANK_TOP_K:5}    # chunks kept after reranking
   stitch:
-    token-budget: ${APP_STITCH_TOKEN_BUDGET:2000}
+    # Chunks added before and after each retrieved chunk (chunk_index - 1 .. chunk_index + 1)
+    radius: 1
+    # Chunks are about 800 tokens, so 2000 would leave room for only two of them; see .env.example
+    token-budget: ${APP_STITCH_TOKEN_BUDGET:6000}
   grounding:
     # Below this similarity the answer is "I don't know".
     similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.30}
