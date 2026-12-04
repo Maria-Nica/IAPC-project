@@ -1,5 +1,6 @@
 package com.edupulse.retrievalpre.config;
 
+import com.edupulse.retrievalpre.postretrieval.RemotePostRetrievalProcessor;
 import com.edupulse.retrievalpre.query.QueryNormalizer;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.document.Document;
@@ -27,12 +28,14 @@ public class RetrievalAdvisorFactory {
     private final VectorStore vectorStore;
     private final RagConfigData ragConfigData;
     private final QueryNormalizer queryNormalizer;
+    private final RemotePostRetrievalProcessor postRetrieval;
 
     public RetrievalAdvisorFactory(VectorStore vectorStore, RagConfigData ragConfigData,
-                                   QueryNormalizer queryNormalizer) {
+                                   QueryNormalizer queryNormalizer, RemotePostRetrievalProcessor postRetrieval) {
         this.vectorStore = vectorStore;
         this.ragConfigData = ragConfigData;
         this.queryNormalizer = queryNormalizer;
+        this.postRetrieval = postRetrieval;
     }
 
     /**
@@ -51,7 +54,9 @@ public class RetrievalAdvisorFactory {
         return RetrievalAugmentationAdvisor.builder()
                 // Pre-retrieval: clean the question (polite prefixes, trailing "?") before the vector search
                 .queryTransformers(queryNormalizer)
-                .documentRetriever(query -> withSourceHeaders(retriever.retrieve(query)))
+                .documentRetriever(retriever)
+                // Post-retrieval (Story 4, in retrieval-post): rerank and stitch, then add the citation headers
+                .documentPostProcessors(postRetrieval, (query, documents) -> withSourceHeaders(documents))
                 // If no relevant chunk is found, the model must refuse instead of answering from its own knowledge
                 .queryAugmenter(ContextualQueryAugmenter.builder()
                         .allowEmptyContext(false)

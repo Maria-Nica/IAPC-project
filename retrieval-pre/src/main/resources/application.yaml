@@ -73,6 +73,12 @@ app:
       # AND (&&) / OR (||) combinations of allowed comparisons are always accepted.
       allowed-fields: doc_id,source,version,is_latest,page
       allowed-operators: eq,ne,in,gt,gte,lt,lte
+  post-retrieval:
+    # Story 4: the retrieved chunks are sent to retrieval-post (found through Eureka) for reranking and stitching.
+    # If it does not answer in time, the original order is kept.
+    enabled: ${APP_POST_RETRIEVAL_ENABLED:true}
+    service-id: retrieval-post
+    timeout-seconds: 15
   query:
     normalization:
       strip-polite-prefixes: true   # "Please, can you tell me ..." -> "..."
