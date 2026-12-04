@@ -79,6 +79,9 @@ app:
   grounding:
     # Below this similarity the answer is "I don't know".
     similarity-threshold: ${APP_RETRIEVAL_SIMILARITY_THRESHOLD:0.30}
+  evaluation:
+    # Golden set for the reranker evaluation (POST /api/eval/reranker), path from the course template
+    golden-set-path: ${APP_EVAL_GOLDEN_SET:classpath:eval/golden-set.json}
 
 logging:
   level:
