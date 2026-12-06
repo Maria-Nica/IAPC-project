@@ -41,8 +41,8 @@ One microservice per story, following the course template:
 
 | Module           | Story                          | Status      |
 |------------------|--------------------------------|-------------|
-| `ingest-static`  | 1 – Static ingestion           | PDF ingestion |
-| `ingest-dynamic` | 2 – Dynamic ingestion          | planned     |
+| `ingest-static`  | 1 – Static ingestion           | PDF ingestion + checksum updates |
+| `ingest-dynamic` | 2 – Dynamic ingestion          | internet sources (S2-T1) |
 | `retrieval-pre`  | 3 – Pre-retrieval pipeline     | Tasks 1, 2 done |
 | `retrieval-post` | 4 – Post-retrieval & grounding | Tasks 1, 2 done (Task 3 covered as a bonus) |
 | `eureka-server`  | Infrastructure (discovery)     | running, all services registered |
@@ -104,7 +104,19 @@ to be healthy and then registers by name. The shared chunk metadata contract is 
 Optional `file` query parameter: a path relative to that directory.
 
 An unknown file, a non-PDF, an empty PDF, or a path outside the directory returns `400`.
-Re-ingesting the same file writes the same point ids, so Qdrant replaces the chunks instead of duplicating them.
+Unchanged files (same SHA-256 checksum in the Postgres manifest) are skipped. Changed files are
+replaced atomically: the new chunks are staged first, so a failure leaves the previous version intact.
+Each result includes `status`: `CREATED`, `UPDATED` or `SKIPPED`.
+
+## API – ingest-dynamic
+
+`POST /ingest-dynamic/api/ingest` (through the gateway) – ingest allowlisted remote sources into Qdrant.
+
+- Empty body: uses the demo sources from `application.yaml` (web page, remote PDF, repo markdown).
+- JSON body: `{ "sources": [ { "type": "WEB_PAGE"|"REMOTE_PDF"|"REPO_DOCS", "url": "...", "docId": "...", "name": "..." } ] }`
+- HTML boilerplate (nav/footer/scripts) is removed. Each chunk stores `source_url` and `fetched_at`.
+- One failed source is marked `FAILED` in the report and does not stop the rest of the batch.
+- Domains outside `INGEST_ALLOWED_DOMAINS` or payloads larger than `INGEST_MAX_SIZE_MB` are rejected.
 
 ## API – retrieval-pre
 
@@ -170,14 +182,16 @@ optional `filter` URL parameter.
 | 2026-12-04 | **S4-T2 neighbor stitching done**: neighbors by `doc_id` + `version` + `chunk_index`, overlap text removed, token budget, never crosses documents or versions, 10 tests (first, last and single-chunk documents included). On real data chunk 10 becomes passage 9–11. | The token budget is 6000 instead of the template's 2000: chunks are about 800 tokens, so 2000 would leave room for only two chunks. |
 | 2026-12-04 | **S4-T1 reranker done**: cross-encoder `BAAI/bge-reranker-base` (pinned revision, TEI `cpu-1.7` container), top 20 → top 5, original order when the reranker fails, 6 tests. Full corpus ingested (144 documents, 2453 chunks). Golden set of 28 questions: **recall@5 0.964 → 1.000**, MRR@5 0.823 → 0.794, added latency about 9.5 s on CPU. 117 automated tests pass. | The reranker reads at most 512 tokens while chunks are about 800, which likely explains the lower MRR. Details and options in [docs/reranker-evaluation.md](docs/reranker-evaluation.md). |
 | 2026-12-04 | **Faster answers: 17–31 s → 9–11 s.** The reranker now scores the first 10 chunks instead of 20, and the neighbor lookups for stitching run in parallel. Re-measured on the golden set with 10: recall@5 0.964 → 1.000 and **MRR@5 0.823 → 0.890** (with 20 it was 0.794), reranking about 5 s instead of 9.5 s. 118 automated tests pass. | With 20 candidates, chunks ranked 11–20 sometimes outscored the right one. The template value 20 stays available through `RERANK_TOP_N`. |
+| 2026-12-06 | **S1-T2 update process done**: checksum manifest in Postgres, unchanged PDFs skipped, atomic staging replace, previous version intact when staging fails, orphan chunk ids removed when the chunk count shrinks. | `version` stays 1 for static files. |
+| 2026-12-06 | **S2-T1 internet ingestion done**: new `ingest-dynamic` service for web pages, remote PDFs and repo docs; domain allowlist and size limit; HTML boilerplate stripped; `source_url` / `fetched_at` stored; one failed source does not stop the batch. | Collection creation remains exclusive to `ingest-static`. |
 
 ## What is left (Epic 1, deadline December 7)
 
 | Owner | Task | Due | Notes |
 |-------|------|-----|-------|
 | Marco | S1-T1 follow-ups | – | Document the manual check of 20 random chunks; add a multi-column PDF to the sample set; `resources/owasp/SOURCES.txt` still mentions a removed script and XML archive. |
-| Marco | **S1-T2 Update process** | Nov 27 (late) | Checksum comparison, unchanged files skipped, atomic replacement, previous version intact on failure, chunk-count test. `version` is still fixed to 1. |
-| Marco | **S2-T1 Internet ingestion** | Dec 1 (late) | New `ingest-dynamic` module: web page, remote PDF, third-party repo docs, boilerplate removed, `source_url` and `fetched_at` stored, one failed source does not stop the batch. |
+| Marco | **S1-T2 Update process** | done | Checksum comparison, unchanged files skipped, atomic replacement, previous version intact on failure, chunk-count test. `version` is still fixed to 1. |
+| Marco | **S2-T1 Internet ingestion** | done | New `ingest-dynamic` module: web page, remote PDF, third-party repo docs, boilerplate removed, `source_url` and `fetched_at` stored, one failed source does not stop the batch. |
 | Marco | **S2-T2 Versioning** | Dec 5 | Old versions kept with `is_latest = "false"`, explicit version parameter, test with two versions. Web sources use a logical `doc_id` (see the metadata schema). |
 | Maria | Default to the latest version | after S2-T2 | `retrieval-pre` adds `is_latest == "true"` when no version is requested. |
 | Both | Final integration and delivery | Dec 6–7 | End-to-end test through the gateway, README review, release tag `v1.0.0`, demo rehearsal. |
