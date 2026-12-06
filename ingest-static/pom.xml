@@ -45,6 +45,17 @@
             <artifactId>spring-ai-starter-vector-store-qdrant</artifactId>
         </dependency>
 
+        <!-- Checksum manifest for S1-T2 skip/update (schema ingestion.static_document) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- PagePdfDocumentReader and TokenTextSplitter -->
         <dependency>
             <groupId>org.springframework.ai</groupId>

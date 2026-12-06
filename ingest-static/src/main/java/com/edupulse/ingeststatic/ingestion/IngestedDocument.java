@@ -9,5 +9,11 @@ public record IngestedDocument(
         String docId,
         String checksum,
         int version,
-        int chunks) {
+        int chunks,
+        IngestStatus status) {
+
+    public static IngestedDocument of(String source, String relativePath, String docId, String checksum,
+                                      int version, int chunks, IngestStatus status) {
+        return new IngestedDocument(source, relativePath, docId, checksum, version, chunks, status);
+    }
 }

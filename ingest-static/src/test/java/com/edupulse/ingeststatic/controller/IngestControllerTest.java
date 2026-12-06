@@ -1,8 +1,10 @@
 package com.edupulse.ingeststatic.controller;
 
 import com.edupulse.ingeststatic.config.IngestProperties;
+import com.edupulse.ingeststatic.ingestion.AtomicDocumentUpdater;
 import com.edupulse.ingeststatic.ingestion.PdfIngestionService;
 import com.edupulse.ingeststatic.ingestion.StaticChunkFactory;
+import com.edupulse.ingeststatic.manifest.InMemoryDocumentManifest;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -40,10 +42,11 @@ class IngestControllerTest {
     @BeforeEach
     void setUp() {
         IngestProperties properties = new IngestProperties(resources.toString(), 80, 20, false, 1);
+        AtomicDocumentUpdater updater = new AtomicDocumentUpdater(new NoOpVectorStore(), new InMemoryDocumentManifest());
         PdfIngestionService service = new PdfIngestionService(
-                new NoOpVectorStore(),
                 properties,
                 new StaticChunkFactory(80, 20),
+                updater,
                 Clock.fixed(Instant.parse("2026-11-22T18:00:00Z"), ZoneOffset.UTC));
         mockMvc = MockMvcBuilders.standaloneSetup(new IngestController(service))
                 .setControllerAdvice(new ApiExceptionHandler())
@@ -59,7 +62,8 @@ class IngestControllerTest {
                 .andExpect(jsonPath("$.documents[0].source").value("SQL_Injection_Prevention_Cheat_Sheet.pdf"))
                 .andExpect(jsonPath("$.documents[0].chunks").value(org.hamcrest.Matchers.greaterThanOrEqualTo(20)))
                 .andExpect(jsonPath("$.documents[0].docId").isNotEmpty())
-                .andExpect(jsonPath("$.documents[0].version").value(1));
+                .andExpect(jsonPath("$.documents[0].version").value(1))
+                .andExpect(jsonPath("$.documents[0].status").value("CREATED"));
     }
 
     @Test

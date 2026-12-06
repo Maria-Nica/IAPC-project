@@ -6,7 +6,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
-import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.stereotype.Service;
 
@@ -20,23 +19,24 @@ import java.util.Locale;
 
 /**
  * Reads PDFs from the resources directory, chunks them, and upserts them into Qdrant.
- * Re-ingesting a file writes the same point ids, so Qdrant replaces the previous chunks instead of duplicating them.
+ * Unchanged checksums are skipped. Changed files are replaced atomically so a mid-update
+ * failure leaves the previous version intact.
  */
 @Service
 public class PdfIngestionService {
 
     private static final Logger log = LoggerFactory.getLogger(PdfIngestionService.class);
 
-    private final VectorStore vectorStore;
     private final IngestProperties properties;
     private final StaticChunkFactory chunks;
+    private final AtomicDocumentUpdater updater;
     private final Clock clock;
 
-    public PdfIngestionService(VectorStore vectorStore, IngestProperties properties,
-                               StaticChunkFactory chunks, Clock clock) {
-        this.vectorStore = vectorStore;
+    public PdfIngestionService(IngestProperties properties, StaticChunkFactory chunks,
+                               AtomicDocumentUpdater updater, Clock clock) {
         this.properties = properties;
         this.chunks = chunks;
+        this.updater = updater;
         this.clock = clock;
     }
 
@@ -60,7 +60,11 @@ public class PdfIngestionService {
             ingested.add(ingestFile(root, pdf));
         }
         IngestReport report = new IngestReport(ingested);
-        log.info("Static ingestion finished: documents={} chunks={}", report.documents().size(), report.chunkCount());
+        long skipped = ingested.stream().filter(doc -> doc.status() == IngestStatus.SKIPPED).count();
+        long updated = ingested.stream().filter(doc -> doc.status() == IngestStatus.UPDATED).count();
+        long created = ingested.stream().filter(doc -> doc.status() == IngestStatus.CREATED).count();
+        log.info("Static ingestion finished: documents={} created={} updated={} skipped={} chunks={}",
+                report.documents().size(), created, updated, skipped, report.chunkCount());
         return report;
     }
 
@@ -74,14 +78,7 @@ public class PdfIngestionService {
         byte[] content = readBytes(pdf);
         List<Document> pages = readPages(pdf);
         List<Document> documents = chunks.build(relativePath, content, pages, properties.version(), clock.instant());
-        vectorStore.add(documents);
-        Document first = documents.getFirst();
-        String docId = String.valueOf(first.getMetadata().get("doc_id"));
-        String checksum = String.valueOf(first.getMetadata().get("checksum"));
-        String source = String.valueOf(first.getMetadata().get("source"));
-        log.info("Ingested static PDF source={} relativePath={} docId={} version={} chunks={} checksum={}",
-                source, relativePath, docId, properties.version(), documents.size(), checksum);
-        return new IngestedDocument(source, relativePath, docId, checksum, properties.version(), documents.size());
+        return updater.write(relativePath, documents);
     }
 
     private Path resourcesRoot() {

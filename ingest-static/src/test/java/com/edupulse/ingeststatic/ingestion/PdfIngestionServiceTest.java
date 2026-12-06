@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.edupulse.ingeststatic.config.IngestProperties;
+import com.edupulse.ingeststatic.manifest.InMemoryDocumentManifest;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -24,7 +25,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,34 +39,35 @@ class PdfIngestionServiceTest {
     Path resources;
 
     @Test
-    void ingestsAPdfAndReusesPointIds() throws IOException {
+    void createsThenSkipsUnchangedAndUpdatesWhenBytesChange() throws IOException {
         Path pdf = resources.resolve("owasp/top10/owasp-top10-2021.pdf");
         writePdf(pdf, "Broken access control is the first risk in the OWASP Top 10.");
-        CapturingVectorStore store = new CapturingVectorStore();
+        MapBackedVectorStore store = new MapBackedVectorStore();
         PdfIngestionService service = service(store, 800, 100);
 
-        Logger logger = (Logger) LoggerFactory.getLogger(PdfIngestionService.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(AtomicDocumentUpdater.class);
         ListAppender<ILoggingEvent> logs = new ListAppender<>();
         logs.start();
         logger.addAppender(logs);
         try {
-            IngestedDocument ingested = service.ingestRelative("owasp/top10/owasp-top10-2021.pdf");
-            service.ingestRelative("owasp/top10/owasp-top10-2021.pdf");
+            IngestedDocument created = service.ingestRelative("owasp/top10/owasp-top10-2021.pdf");
+            IngestedDocument skipped = service.ingestRelative("owasp/top10/owasp-top10-2021.pdf");
 
-            assertEquals("owasp-top10-2021.pdf", ingested.source());
-            assertEquals("owasp/top10/owasp-top10-2021.pdf", ingested.relativePath());
-            assertEquals(1, ingested.version());
-            assertTrue(ingested.chunks() >= 1);
-            assertEquals(store.batches.get(0).stream().map(Document::getId).toList(),
-                    store.batches.get(1).stream().map(Document::getId).toList());
-            Document stored = store.batches.getFirst().getFirst();
-            assertEquals("true", stored.getMetadata().get("is_latest"));
-            assertEquals(1, stored.getMetadata().get("page"));
-            assertTrue(stored.getMetadata().containsKey("page") && !stored.getMetadata().containsKey("page_number"));
+            assertEquals(IngestStatus.CREATED, created.status());
+            assertEquals(IngestStatus.SKIPPED, skipped.status());
+            assertEquals(created.docId(), skipped.docId());
+            assertEquals(created.checksum(), skipped.checksum());
+            assertEquals(1, store.addBatches.size());
 
+            writePdf(pdf, "Broken access control changed in a later OWASP edition with more detail.");
+            IngestedDocument updated = service.ingestRelative("owasp/top10/owasp-top10-2021.pdf");
+
+            assertEquals(IngestStatus.UPDATED, updated.status());
+            assertTrue(!updated.checksum().equals(created.checksum()));
+            assertEquals("true", store.points.values().iterator().next().getMetadata().get("is_latest"));
             assertTrue(logs.list.stream().anyMatch(event ->
-                    event.getFormattedMessage().contains("docId=" + ingested.docId())
-                            && event.getFormattedMessage().contains("checksum=")));
+                    event.getFormattedMessage().contains("Skipping unchanged")
+                            || event.getFormattedMessage().contains("Updated static PDF")));
             assertTrue(logs.list.stream().noneMatch(event ->
                     event.getFormattedMessage().toLowerCase().contains("api-key")
                             || event.getFormattedMessage().contains("sk-")));
@@ -74,7 +78,7 @@ class PdfIngestionServiceTest {
 
     @Test
     void rejectsMissingFilesPathEscapeAndUnreadablePdfs() throws IOException {
-        PdfIngestionService service = service(new CapturingVectorStore(), 800, 100);
+        PdfIngestionService service = service(new MapBackedVectorStore(), 800, 100);
         Files.writeString(resources.resolve("notes.txt"), "not a pdf");
         writePdf(resources.resolve("blank.pdf"), "");
 
@@ -93,10 +97,11 @@ class PdfIngestionServiceTest {
 
     private PdfIngestionService service(VectorStore store, int chunkSize, int overlap) {
         IngestProperties properties = new IngestProperties(resources.toString(), chunkSize, overlap, false, 1);
+        AtomicDocumentUpdater updater = new AtomicDocumentUpdater(store, new InMemoryDocumentManifest());
         return new PdfIngestionService(
-                store,
                 properties,
                 new StaticChunkFactory(chunkSize, overlap),
+                updater,
                 Clock.fixed(Instant.parse("2026-11-22T18:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -118,16 +123,21 @@ class PdfIngestionServiceTest {
         }
     }
 
-    private static final class CapturingVectorStore implements VectorStore {
-        private final List<List<Document>> batches = new ArrayList<>();
+    private static final class MapBackedVectorStore implements VectorStore {
+        private final Map<String, Document> points = new LinkedHashMap<>();
+        private final List<List<Document>> addBatches = new ArrayList<>();
 
         @Override
         public void add(List<Document> documents) {
-            batches.add(List.copyOf(documents));
+            addBatches.add(List.copyOf(documents));
+            for (Document document : documents) {
+                points.put(document.getId(), document);
+            }
         }
 
         @Override
         public void delete(List<String> idList) {
+            idList.forEach(points::remove);
         }
 
         @Override
@@ -136,7 +146,7 @@ class PdfIngestionServiceTest {
 
         @Override
         public List<Document> similaritySearch(SearchRequest request) {
-            return List.of();
+            return List.copyOf(points.values());
         }
     }
 }

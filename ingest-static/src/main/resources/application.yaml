@@ -19,6 +19,11 @@ spring:
     virtual:
       enabled: true
 
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5434}/${POSTGRES_DB:edupulse}}
+    username: ${SPRING_DATASOURCE_USERNAME:${POSTGRES_USER:postgres}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${POSTGRES_PASSWORD:}}
+
   ai:
     openai:
       api-key: ${LLM_API_KEY:}
