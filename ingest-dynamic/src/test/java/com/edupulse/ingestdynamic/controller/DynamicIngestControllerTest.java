@@ -19,9 +19,9 @@ class DynamicIngestControllerTest {
 
     @Test
     void returnsMixedSuccessAndFailureWithoutFailingTheRequest() throws Exception {
-        DynamicIngestionService service = new DynamicIngestionService(null, null, null, null, null, null) {
+        DynamicIngestionService service = new DynamicIngestionService(null, null, null, null, null, null, null) {
             @Override
-            public DynamicIngestReport ingestConfigured() {
+            public DynamicIngestReport ingestConfigured(Integer explicitVersion) {
                 return new DynamicIngestReport(List.of(
                         DynamicIngestedDocument.ok("SQL", "https://owasp.org/a", "sql", "abc", 1, 3),
                         DynamicIngestedDocument.failed("https://evil.example", "Domain is not allowlisted: evil.example")));
@@ -41,9 +41,9 @@ class DynamicIngestControllerTest {
 
     @Test
     void emptyConfiguredBatchReturns400() throws Exception {
-        DynamicIngestionService service = new DynamicIngestionService(null, null, null, null, null, null) {
+        DynamicIngestionService service = new DynamicIngestionService(null, null, null, null, null, null, null) {
             @Override
-            public DynamicIngestReport ingestConfigured() {
+            public DynamicIngestReport ingestConfigured(Integer explicitVersion) {
                 throw new IngestException("At least one source is required");
             }
         };
@@ -55,5 +55,25 @@ class DynamicIngestControllerTest {
         mockMvc.perform(post("/api/ingest").contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Invalid ingest request"));
+    }
+
+    @Test
+    void acceptsExplicitVersionQueryParameter() throws Exception {
+        DynamicIngestionService service = new DynamicIngestionService(null, null, null, null, null, null, null) {
+            @Override
+            public DynamicIngestReport ingestConfigured(Integer explicitVersion) {
+                return new DynamicIngestReport(List.of(
+                        DynamicIngestedDocument.ok("Top10", "https://owasp.org/Top10", "owasp-top10", "abc",
+                                explicitVersion == null ? 1 : explicitVersion, 2)));
+            }
+        };
+
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new DynamicIngestController(service))
+                .setControllerAdvice(new ApiExceptionHandler())
+                .build();
+
+        mockMvc.perform(post("/api/ingest").param("version", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[0].version").value(3));
     }
 }
