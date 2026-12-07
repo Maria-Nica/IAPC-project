@@ -42,7 +42,7 @@ One microservice per story, following the course template:
 | Module           | Story                          | Status      |
 |------------------|--------------------------------|-------------|
 | `ingest-static`  | 1 – Static ingestion           | PDF ingestion + checksum updates |
-| `ingest-dynamic` | 2 – Dynamic ingestion          | internet sources (S2-T1) |
+| `ingest-dynamic` | 2 – Dynamic ingestion          | internet sources + versioning (S2-T1/T2) |
 | `retrieval-pre`  | 3 – Pre-retrieval pipeline     | Tasks 1, 2 done |
 | `retrieval-post` | 4 – Post-retrieval & grounding | Tasks 1, 2 done (Task 3 covered as a bonus) |
 | `eureka-server`  | Infrastructure (discovery)     | running, all services registered |
@@ -80,50 +80,91 @@ to be healthy and then registers by name. The shared chunk metadata contract is 
    On the first start the `reranker` container downloads its model (about 1.1 GB) into the
    `reranker-models` volume. If it stays unhealthy after the download, run `docker compose restart reranker`.
    Until it is ready, questions are still answered, without reranking.
-4. `ingest-static` creates the Qdrant collection `edupulse_rag` when its container starts
-   (`initialize-schema: true`). It is the only service that does this. Ingest one PDF through the gateway:
-   ```bash
-   curl -X POST "http://localhost:8080/ingest-static/api/ingest?file=owasp/top10/owasp-top10-2021.pdf"
-   ```
-   The whole corpus (144 documents, about 2.5 minutes) takes longer than the gateway's 60-second timeout,
-   so run it inside the container:
-   ```bash
-   docker exec edupulse-ingest-static wget -q -O - -T 3600 --post-data='' http://localhost:8080/api/ingest
-   ```
-   Startup stays idle unless `APP_INGEST_ON_STARTUP=true`, so a restart does not re-embed the corpus.
+4. Ingest documents (static PDFs and/or remote sources). See
+   [Ingestion](#ingestion) and [End-to-end test](#end-to-end-test-ingest--ask--answer).
 5. Ask a question through the gateway:
    ```bash
-   curl -X POST -H "Content-Type: text/plain" --data "How do I prevent SQL injection?" http://localhost:8080/retrieval-pre/api/compliance/ask
+   curl.exe -X POST -H "Content-Type: text/plain" --data "How do I prevent SQL injection?" http://localhost:8080/retrieval-pre/api/compliance/ask
    ```
    With no documents ingested yet, the expected answer is "I don't know".
    On Windows PowerShell, use `curl.exe` instead of `curl`.
 
-## API – ingest-static
+## Ingestion
 
-`POST /ingest-static/api/ingest` (through the gateway) – chunk every PDF under `resources/` and upsert it into Qdrant.
-Optional `file` query parameter: a path relative to that directory.
+### Static PDFs (`ingest-static`)
 
-An unknown file, a non-PDF, an empty PDF, or a path outside the directory returns `400`.
-Unchanged files (same SHA-256 checksum in the Postgres manifest) are skipped. Changed files are
-replaced atomically: the new chunks are staged first, so a failure leaves the previous version intact.
-Each result includes `status`: `CREATED`, `UPDATED` or `SKIPPED`.
+`ingest-static` creates the Qdrant collection `edupulse_rag` when its container starts
+(`initialize-schema: true`). It is the only service that does this.
 
-## API – ingest-dynamic
+Ingest one PDF through the gateway:
 
-`POST /ingest-dynamic/api/ingest` (through the gateway) – ingest allowlisted remote sources into Qdrant.
+```bash
+curl.exe -X POST "http://localhost:8080/ingest-static/api/ingest?file=owasp/top10/owasp-top10-2021.pdf"
+```
+
+The whole corpus (144 documents, about 2.5 minutes) takes longer than the gateway's 60-second timeout,
+so run it inside the container:
+
+```bash
+docker exec edupulse-ingest-static wget -q -O - -T 3600 --post-data='' http://localhost:8080/api/ingest
+```
+
+Startup stays idle unless `APP_INGEST_ON_STARTUP=true`, so a restart does not re-embed the corpus.
+Unchanged files (same SHA-256 in the Postgres manifest) are skipped. Changed files are replaced
+atomically. Each result has `status`: `CREATED`, `UPDATED` or `SKIPPED`. An unknown file, a non-PDF,
+an empty PDF, or a path outside `resources/` returns `400`.
+
+### Remote sources (`ingest-dynamic`)
+
+```bash
+curl.exe -X POST "http://localhost:8080/ingest-dynamic/api/ingest"
+```
 
 - Empty body: uses the demo sources from `application.yaml` (web page, remote PDF, repo markdown).
-- JSON body: `{ "sources": [ { "type": "WEB_PAGE"|"REMOTE_PDF"|"REPO_DOCS", "url": "...", "docId": "...", "name": "..." } ] }`
+- JSON body: `{ "sources": [ { "type": "WEB_PAGE"|"REMOTE_PDF"|"REPO_DOCS", "url": "...", "docId": "...", "name": "...", "version": 2 } ] }`
+- Optional `?version=N` sets an explicit next version for sources that do not carry their own `version`.
+- Same logical `doc_id` keeps older chunks and marks them `is_latest = "false"`; the new edition is
+  `is_latest = "true"`. Unchanged content (same checksum) is `SKIPPED`.
 - HTML boilerplate (nav/footer/scripts) is removed. Each chunk stores `source_url` and `fetched_at`.
 - One failed source is marked `FAILED` in the report and does not stop the rest of the batch.
 - Domains outside `INGEST_ALLOWED_DOMAINS` or payloads larger than `INGEST_MAX_SIZE_MB` are rejected.
 
+## End-to-end test (ingest → ask → answer)
+
+With the stack running (`docker compose up --build -d` and Eureka showing the services):
+
+1. Ingest a static PDF (or the full corpus via `docker exec` as above):
+   ```bash
+   curl.exe -X POST "http://localhost:8080/ingest-static/api/ingest?file=owasp/top10/owasp-top10-2021.pdf"
+   ```
+2. Ingest a remote source (optional; creates or bumps a versioned `doc_id`):
+   ```bash
+   curl.exe -X POST "http://localhost:8080/ingest-dynamic/api/ingest"
+   ```
+3. Ask without a version — retrieval defaults to `is_latest == "true"`:
+   ```bash
+   curl.exe -X POST -H "Content-Type: text/plain" --data "How do I prevent SQL injection?" "http://localhost:8080/retrieval-pre/api/compliance/ask"
+   ```
+   Expect an answer grounded in the ingested context, with citation headers like
+   `[source:..., version:..., page:...]`.
+4. Ask an older edition explicitly (after a second dynamic ingest of the same `doc_id`):
+   ```bash
+   curl.exe -X POST -H "Content-Type: text/plain" --data "What is broken access control?" "http://localhost:8080/retrieval-pre/api/compliance/ask?version=1"
+   ```
+   Or with a filter: `?filter=doc_id == 'owasp-top10' AND version == 1`.
+5. Out-of-scope questions should answer "I don't know".
+
+Automated checks: `./mvnw test`. Gateway smoke tests:
+[postman/retrieval-pre.postman_collection.json](postman/retrieval-pre.postman_collection.json).
+
 ## API – retrieval-pre
 
 `POST /retrieval-pre/api/compliance/ask` (through the gateway) – body: the question (plain text);
-optional `filter` URL parameter.
+optional `filter` and `version` URL parameters.
 
-- Allowed fields: `doc_id`, `source`, `version`, `is_latest`, `page`
+- By default the search includes `is_latest == "true"` so only the newest edition of each document is used.
+- `?version=N` selects that edition explicitly (and turns off the default latest filter).
+- Allowed filter fields: `doc_id`, `source`, `version`, `is_latest`, `page`
 - Operators: `==`, `!=`, `in`, `>`, `>=`, `<`, `<=`, combined with `AND` / `OR` (or `&&` / `||`)
 - Example: `?filter=source == 'owasp-top10-2021.pdf' AND page > 3`
 - Prefer the words `AND` / `OR`: the gateway's web server rejects an unencoded `|`, so `||` only works
@@ -184,6 +225,7 @@ optional `filter` URL parameter.
 | 2026-12-04 | **Faster answers: 17–31 s → 9–11 s.** The reranker now scores the first 10 chunks instead of 20, and the neighbor lookups for stitching run in parallel. Re-measured on the golden set with 10: recall@5 0.964 → 1.000 and **MRR@5 0.823 → 0.890** (with 20 it was 0.794), reranking about 5 s instead of 9.5 s. 118 automated tests pass. | With 20 candidates, chunks ranked 11–20 sometimes outscored the right one. The template value 20 stays available through `RERANK_TOP_N`. |
 | 2026-12-06 | **S1-T2 update process done**: checksum manifest in Postgres, unchanged PDFs skipped, atomic staging replace, previous version intact when staging fails, orphan chunk ids removed when the chunk count shrinks. | `version` stays 1 for static files. |
 | 2026-12-06 | **S2-T1 internet ingestion done**: new `ingest-dynamic` service for web pages, remote PDFs and repo docs; domain allowlist and size limit; HTML boilerplate stripped; `source_url` / `fetched_at` stored; one failed source does not stop the batch. | Collection creation remains exclusive to `ingest-static`. |
+| 2026-12-07 | **S2-T2 versioning done**: new editions of the same `doc_id` keep older chunks with `is_latest = "false"`; optional explicit `version` on ingest and on `/ask`; retrieval defaults to latest; 2-version unit test. README covers ingestion and the full ingest → ask → answer path. | Default latest filter is applied in `retrieval-pre` when neither `version` nor `is_latest` is in the request. |
 
 ## What is left (Epic 1, deadline December 7)
 
@@ -192,8 +234,8 @@ optional `filter` URL parameter.
 | Marco | S1-T1 follow-ups | – | Document the manual check of 20 random chunks; add a multi-column PDF to the sample set; `resources/owasp/SOURCES.txt` still mentions a removed script and XML archive. |
 | Marco | **S1-T2 Update process** | done | Checksum comparison, unchanged files skipped, atomic replacement, previous version intact on failure, chunk-count test. `version` is still fixed to 1. |
 | Marco | **S2-T1 Internet ingestion** | done | New `ingest-dynamic` module: web page, remote PDF, third-party repo docs, boilerplate removed, `source_url` and `fetched_at` stored, one failed source does not stop the batch. |
-| Marco | **S2-T2 Versioning** | Dec 5 | Old versions kept with `is_latest = "false"`, explicit version parameter, test with two versions. Web sources use a logical `doc_id` (see the metadata schema). |
-| Maria | Default to the latest version | after S2-T2 | `retrieval-pre` adds `is_latest == "true"` when no version is requested. |
+| Marco | **S2-T2 Versioning** | done | Old versions kept with `is_latest = "false"`, explicit version parameter, test with two versions. Web sources use a logical `doc_id` (see the metadata schema). |
+| Maria | Default to the latest version | done (with S2-T2) | `retrieval-pre` adds `is_latest == "true"` when no version / `is_latest` is requested; `?version=N` selects an older edition. |
 | Both | Final integration and delivery | Dec 6–7 | End-to-end test through the gateway, README review, release tag `v1.0.0`, demo rehearsal. |
 
 Done since the list was written: S4-T1 reranker, S4-T2 neighbor stitching, the `retrieval-pre` ↔
