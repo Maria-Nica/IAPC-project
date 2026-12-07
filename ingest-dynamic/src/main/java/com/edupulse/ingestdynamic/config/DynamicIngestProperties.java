@@ -1,6 +1,7 @@
 package com.edupulse.ingestdynamic.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -79,6 +80,15 @@ public class DynamicIngestProperties {
      * @param version optional explicit version; when null the service uses the next version after the latest
      */
     public record ConfiguredSource(SourceType type, String url, String docId, String name, Integer version) {
+
+        // With two constructors Spring cannot tell which one binds application.yaml, so the canonical one is marked
+        @ConstructorBinding
+        public ConfiguredSource {
+        }
+
+        public ConfiguredSource(SourceType type, String url, String docId, String name) {
+            this(type, url, docId, name, null);
+        }
     }
 
     public enum SourceType {
