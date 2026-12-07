@@ -121,7 +121,10 @@ Each result includes `status`: `CREATED`, `UPDATED` or `SKIPPED`.
 ## API – retrieval-pre
 
 `POST /retrieval-pre/api/compliance/ask` (through the gateway) – body: the question (plain text);
-optional `filter` URL parameter.
+optional `filter` and `threshold` URL parameters.
+
+- `threshold`: similarity threshold (0.0 – 1.0) for this request only, e.g. `?threshold=0.5`. Without it the
+  configured value is used (`SIMILARITY_THRESHOLD`, 0.30). A value outside 0–1 or not a number returns `400`.
 
 - Allowed fields: `doc_id`, `source`, `version`, `is_latest`, `page`
 - Operators: `==`, `!=`, `in`, `>`, `>=`, `<`, `<=`, combined with `AND` / `OR` (or `&&` / `||`)

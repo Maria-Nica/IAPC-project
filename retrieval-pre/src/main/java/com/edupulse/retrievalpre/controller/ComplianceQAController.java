@@ -35,20 +35,44 @@ public class ComplianceQAController {
 
     /**
      * @param question the user question (plain text body)
-     * @param filter   optional metadata filter, e.g. source == 'owasp-top10-2021.pdf' && page > 3
+     * @param filter    optional metadata filter, e.g. source == 'owasp-top10-2021.pdf' && page > 3
+     * @param threshold optional similarity threshold (0.0 - 1.0) for this request only;
+     *                  when missing, the configured value (SIMILARITY_THRESHOLD) is used
      */
     @PostMapping("/ask")
     public String ask(@RequestBody String question,
-                      @RequestParam(value = "filter", required = false) String filter) {
+                      @RequestParam(value = "filter", required = false) String filter,
+                      @RequestParam(value = "threshold", required = false) String threshold) {
         // Only a validated filter object reaches the vector store; no filter means the standard flow.
         // An invalid filter throws InvalidFilterException, answered with 400 by ApiExceptionHandler.
         Filter.Expression filterExpression = filterParser.parse(filter).orElse(null);
+        // An invalid threshold throws InvalidThresholdException, also answered with 400
+        Double similarityThreshold = parseThreshold(threshold);
 
         return chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .user(question)
-                .advisors(advisorFactory.create(filterExpression))
+                .advisors(advisorFactory.create(filterExpression, similarityThreshold))
                 .call()
                 .content();
+    }
+
+    /**
+     * Reads the optional threshold parameter. Missing or blank means "use the configured value" (null).
+     */
+    static Double parseThreshold(String threshold) {
+        if (threshold == null || threshold.isBlank()) {
+            return null;
+        }
+        double value;
+        try {
+            value = Double.parseDouble(threshold.trim());
+        } catch (NumberFormatException e) {
+            throw new InvalidThresholdException("Threshold must be a number between 0 and 1, got: " + threshold);
+        }
+        if (Double.isNaN(value) || value < 0.0 || value > 1.0) {
+            throw new InvalidThresholdException("Threshold must be between 0 and 1, got: " + threshold);
+        }
+        return value;
     }
 }

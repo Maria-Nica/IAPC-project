@@ -42,10 +42,19 @@ public class RetrievalAdvisorFactory {
      * @param filterExpression optional metadata filter (e.g. source == 'owasp-top10-2021.pdf'); null means no filter
      */
     public RetrievalAugmentationAdvisor create(Filter.Expression filterExpression) {
+        return create(filterExpression, null);
+    }
+
+    /**
+     * @param filterExpression    optional metadata filter; null means no filter
+     * @param similarityThreshold optional threshold for this request (already validated, 0.0 - 1.0);
+     *                            null means the configured value
+     */
+    public RetrievalAugmentationAdvisor create(Filter.Expression filterExpression, Double similarityThreshold) {
         var retrieverBuilder = VectorStoreDocumentRetriever.builder()
                 .vectorStore(vectorStore)
                 .topK(ragConfigData.topK())
-                .similarityThreshold(ragConfigData.similarityThreshold());
+                .similarityThreshold(effectiveThreshold(similarityThreshold));
         if (filterExpression != null) {
             retrieverBuilder.filterExpression(filterExpression);
         }
@@ -62,6 +71,13 @@ public class RetrievalAdvisorFactory {
                         .allowEmptyContext(false)
                         .build())
                 .build();
+    }
+
+    /**
+     * The threshold sent with the request wins; otherwise the configured one is used.
+     */
+    double effectiveThreshold(Double requested) {
+        return requested != null ? requested : ragConfigData.similarityThreshold();
     }
 
     private static List<Document> withSourceHeaders(List<Document> documents) {

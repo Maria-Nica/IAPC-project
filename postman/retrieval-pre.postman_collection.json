@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "EduPulse AI - retrieval-pre (Story 3)",
-    "description": "Story 3, Task 1: safe metadata filtering.\n\nRun the stack with `docker compose up --build -d`, then run the whole collection.\n`baseUrl` goes through the API gateway (http://localhost:8080/retrieval-pre), the only public entry point.\n\nValid filter fields: doc_id, source, version, is_latest, page. Operators: ==, !=, in, >, >=, <, <=, combined with AND (or &&) and OR (or ||). Use the words AND / OR when going through the gateway: its web server rejects an unencoded |.",
+    "description": "Story 3, Task 1: safe metadata filtering.\n\nRun the stack with `docker compose up --build -d`, then run the whole collection.\n`baseUrl` goes through the API gateway (http://localhost:8080/retrieval-pre), the only public entry point.\n\nValid filter fields: doc_id, source, version, is_latest, page. Operators: ==, !=, in, >, >=, <, <=, combined with AND (or &&) and OR (or ||). Use the words AND / OR when going through the gateway: its web server rejects an unencoded |.\n\nOptional `threshold` parameter: similarity threshold (0.0 - 1.0) for one request; without it the configured 0.30 is used.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -101,6 +101,100 @@
               "raw": "{{baseUrl}}/api/compliance/ask?filter=source in ['owasp-top10-2021.pdf', 'owasp-top10-2025.pdf']",
               "host": ["{{baseUrl}}"], "path": ["api", "compliance", "ask"],
               "query": [{ "key": "filter", "value": "source in ['owasp-top10-2021.pdf', 'owasp-top10-2025.pdf']" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Similarity threshold",
+      "item": [
+        {
+          "name": "Configured threshold (0.30)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('answer cites a source', () => pm.expect(pm.response.text()).to.include('[source:'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": { "mode": "raw", "raw": "{{question}}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/compliance/ask?threshold=0.30",
+              "host": ["{{baseUrl}}"], "path": ["api", "compliance", "ask"],
+              "query": [{ "key": "threshold", "value": "0.30" }]
+            }
+          }
+        },
+        {
+          "name": "Very high threshold (no context, refusal)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('no chunk passes the threshold, so nothing is cited', () => pm.expect(pm.response.text()).to.not.include('[source:'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": { "mode": "raw", "raw": "{{question}}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/compliance/ask?threshold=0.95",
+              "host": ["{{baseUrl}}"], "path": ["api", "compliance", "ask"],
+              "query": [{ "key": "threshold", "value": "0.95" }]
+            }
+          }
+        },
+        {
+          "name": "Threshold together with a filter",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('status is 200', () => pm.response.to.have.status(200));",
+            "pm.test('answer cites a source', () => pm.expect(pm.response.text()).to.include('[source:'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": { "mode": "raw", "raw": "{{question}}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/compliance/ask?threshold=0.40&filter=is_latest == 'true'",
+              "host": ["{{baseUrl}}"], "path": ["api", "compliance", "ask"],
+              "query": [{ "key": "threshold", "value": "0.40" }, { "key": "filter", "value": "is_latest == 'true'" }]
+            }
+          }
+        },
+        {
+          "name": "Threshold out of range (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('status is 400', () => pm.response.to.have.status(400));",
+            "pm.test('explains the valid range', () => {",
+            "  const body = pm.response.json();",
+            "  pm.expect(body.title).to.eql('Invalid threshold');",
+            "  pm.expect(body.validRange).to.eql('0.0 - 1.0');",
+            "});"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": { "mode": "raw", "raw": "{{question}}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/compliance/ask?threshold=1.5",
+              "host": ["{{baseUrl}}"], "path": ["api", "compliance", "ask"],
+              "query": [{ "key": "threshold", "value": "1.5" }]
+            }
+          }
+        },
+        {
+          "name": "Threshold not a number (400)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test('status is 400', () => pm.response.to.have.status(400));",
+            "pm.test('says a number is expected', () => pm.expect(pm.response.json().detail).to.include('must be a number'));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": { "mode": "raw", "raw": "{{question}}" },
+            "url": {
+              "raw": "{{baseUrl}}/api/compliance/ask?threshold=abc",
+              "host": ["{{baseUrl}}"], "path": ["api", "compliance", "ask"],
+              "query": [{ "key": "threshold", "value": "abc" }]
             }
           }
         }

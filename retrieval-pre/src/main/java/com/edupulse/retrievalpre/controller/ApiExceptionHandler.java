@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ApiExceptionHandler {
 
     static final String FILTER_EXAMPLE = "source == 'owasp-top10-2021.pdf' && page > 3";
+    static final String THRESHOLD_EXAMPLE = "0.30";
 
     @ExceptionHandler(InvalidFilterException.class)
     public ProblemDetail handleInvalidFilter(InvalidFilterException e) {
@@ -21,6 +22,15 @@ public class ApiExceptionHandler {
         problem.setProperty("validFields", e.getValidFields());
         problem.setProperty("validOperators", e.getValidOperators());
         problem.setProperty("example", FILTER_EXAMPLE);
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidThresholdException.class)
+    public ProblemDetail handleInvalidThreshold(InvalidThresholdException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        problem.setTitle("Invalid threshold");
+        problem.setProperty("validRange", "0.0 - 1.0");
+        problem.setProperty("example", THRESHOLD_EXAMPLE);
         return problem;
     }
 }
