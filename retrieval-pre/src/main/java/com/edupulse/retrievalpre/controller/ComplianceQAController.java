@@ -1,6 +1,7 @@
 package com.edupulse.retrievalpre.controller;
 
 import com.edupulse.retrievalpre.config.RetrievalAdvisorFactory;
+import com.edupulse.retrievalpre.filter.LatestVersionFilter;
 import com.edupulse.retrievalpre.filter.SafeFilterParser;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.vectorstore.filter.Filter;
@@ -35,17 +36,21 @@ public class ComplianceQAController {
 
     /**
      * @param question the user question (plain text body)
-     * @param filter    optional metadata filter, e.g. source == 'owasp-top10-2021.pdf' && page > 3
+     * @param filter    optional metadata filter, e.g. source == 'owasp-top10-2021.pdf' AND page > 3
+     * @param version   optional explicit document version; when set, that version is searched instead of only the latest
      * @param threshold optional similarity threshold (0.0 - 1.0) for this request only;
      *                  when missing, the configured value (SIMILARITY_THRESHOLD) is used
      */
     @PostMapping("/ask")
     public String ask(@RequestBody String question,
                       @RequestParam(value = "filter", required = false) String filter,
+                      @RequestParam(value = "version", required = false) Integer version,
                       @RequestParam(value = "threshold", required = false) String threshold) {
-        // Only a validated filter object reaches the vector store; no filter means the standard flow.
+        // Only a validated filter object reaches the vector store.
         // An invalid filter throws InvalidFilterException, answered with 400 by ApiExceptionHandler.
-        Filter.Expression filterExpression = filterParser.parse(filter).orElse(null);
+        Filter.Expression userFilter = filterParser.parse(filter).orElse(null);
+        // Without an explicit version, only the latest version of each document is searched
+        Filter.Expression filterExpression = resolveVersionFilter(userFilter, version);
         // An invalid threshold throws InvalidThresholdException, also answered with 400
         Double similarityThreshold = parseThreshold(threshold);
 
@@ -74,5 +79,16 @@ public class ComplianceQAController {
             throw new InvalidThresholdException("Threshold must be between 0 and 1, got: " + threshold);
         }
         return value;
+    }
+
+    static Filter.Expression resolveVersionFilter(Filter.Expression userFilter, Integer version) {
+        if (version != null) {
+            Filter.Expression versionFilter = LatestVersionFilter.versionEquals(version);
+            if (userFilter == null) {
+                return versionFilter;
+            }
+            return new Filter.Expression(Filter.ExpressionType.AND, userFilter, versionFilter);
+        }
+        return LatestVersionFilter.applyDefaultLatest(userFilter);
     }
 }
