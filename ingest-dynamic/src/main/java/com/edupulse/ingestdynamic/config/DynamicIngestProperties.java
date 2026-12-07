@@ -79,10 +79,6 @@ public class DynamicIngestProperties {
      * @param version optional explicit version; when null the service uses the next version after the latest
      */
     public record ConfiguredSource(SourceType type, String url, String docId, String name, Integer version) {
-
-        public ConfiguredSource(SourceType type, String url, String docId, String name) {
-            this(type, url, docId, name, null);
-        }
     }
 
     public enum SourceType {

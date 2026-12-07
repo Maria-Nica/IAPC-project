@@ -49,8 +49,8 @@ class DynamicIngestionServiceTest {
         DynamicIngestionService service = service(properties, fetcher, extractor, store);
 
         DynamicIngestReport report = service.ingest(List.of(
-                new ConfiguredSource(SourceType.WEB_PAGE, "https://owasp.org/good", "good", "Good"),
-                new ConfiguredSource(SourceType.WEB_PAGE, "https://owasp.org/missing", "bad", "Bad")));
+                new ConfiguredSource(SourceType.WEB_PAGE, "https://owasp.org/good", "good", "Good", null),
+                new ConfiguredSource(SourceType.WEB_PAGE, "https://owasp.org/missing", "bad", "Bad", null)));
 
         assertEquals(1, report.successCount());
         assertEquals(1, report.failureCount());
@@ -71,7 +71,7 @@ class DynamicIngestionServiceTest {
         DynamicIngestionService service = service(properties, fetcher, pagesAsWholeDocument(), store);
 
         ConfiguredSource source = new ConfiguredSource(
-                SourceType.WEB_PAGE, "https://owasp.org/Top10", "owasp-top10", "OWASP Top 10");
+                SourceType.WEB_PAGE, "https://owasp.org/Top10", "owasp-top10", "OWASP Top 10", null);
 
         DynamicIngestReport first = service.ingest(List.of(source));
         assertEquals(1, first.successCount());
@@ -101,7 +101,7 @@ class DynamicIngestionServiceTest {
         DynamicIngestionService service = service(properties, fetcher, pagesAsWholeDocument(), store);
 
         ConfiguredSource source = new ConfiguredSource(
-                SourceType.WEB_PAGE, "https://owasp.org/ASVS", "owasp-asvs", "ASVS");
+                SourceType.WEB_PAGE, "https://owasp.org/ASVS", "owasp-asvs", "ASVS", null);
 
         assertEquals(1, service.ingest(List.of(source)).documents().getFirst().version());
 

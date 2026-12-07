@@ -19,7 +19,7 @@ class SourceFetcherTest {
         SourceFetcher fetcher = new SourceFetcher(HttpClient.newHttpClient(), properties);
 
         IngestException error = assertThrows(IngestException.class, () -> fetcher.fetch(
-                new ConfiguredSource(SourceType.WEB_PAGE, "https://evil.example/page", null, null)));
+                new ConfiguredSource(SourceType.WEB_PAGE, "https://evil.example/page", null, null, null)));
         assertTrue(error.getMessage().contains("allowlisted"));
     }
 }
